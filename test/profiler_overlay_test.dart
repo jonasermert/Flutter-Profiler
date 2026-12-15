@@ -25,8 +25,15 @@ void main() {
       expect(
           find.text('Noch keine abgeschlossenen Messungen.'), findsOneWidget);
       FlutterProfiler.trace('request', () => 1);
+      expect(
+        () =>
+            FlutterProfiler.trace('request', () => throw StateError('failed')),
+        throwsA(isA<StateError>()),
+      );
       await tester.pumpAndSettle();
       expect(find.textContaining('request:'), findsOneWidget);
+      expect(find.textContaining('p95'), findsOneWidget);
+      expect(find.textContaining('Fehler 1'), findsOneWidget);
       await tester.tap(find.text('Zurücksetzen'));
       await tester.pumpAndSettle();
       expect(FlutterProfiler.entries, isEmpty);

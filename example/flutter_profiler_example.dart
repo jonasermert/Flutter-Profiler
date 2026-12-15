@@ -15,6 +15,12 @@ class ProfilerExample extends StatelessWidget {
       FlutterProfiler.traceFuture('Anfrage', () async {
         await Future<void>.delayed(const Duration(milliseconds: 120));
       }),
+      Future<void>.delayed(const Duration(milliseconds: 100))
+          .profiled('Profilierte Future'),
+      FlutterProfiler.traceFuture<void>('Fehlerhafte Anfrage', () async {
+        await Future<void>.delayed(const Duration(milliseconds: 60));
+        throw StateError('Beispielhafter Anfragefehler');
+      }).catchError((Object error) {}),
     ]);
   }
 
