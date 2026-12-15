@@ -67,17 +67,28 @@ final settings = await loadSettings().profiled('Einstellungen');
 
 ### Installation
 
-Das Package kann direkt aus GitHub eingebunden werden:
+Das Package ist auf [pub.dev](https://pub.dev/packages/flutter_profiler) veröffentlicht und wird so hinzugefügt:
+
+```sh
+flutter pub add flutter_profiler
+```
+
+Alternativ kann die Abhängigkeit direkt in der `pubspec.yaml` eingetragen werden:
+
+```yaml
+dependencies:
+  flutter_profiler: ^1.2.0
+```
+
+Unveröffentlichte Stände lassen sich aus GitHub einbinden. Für reproduzierbare Builds sollte `ref` auf einen geprüften Commit oder Tag wie `v1.2.0` zeigen:
 
 ```yaml
 dependencies:
   flutter_profiler:
     git:
       url: https://github.com/jonasermert/Flutter-Profiler.git
-      ref: master
+      ref: v1.2.0
 ```
-
-Für reproduzierbare Builds sollte `ref` auf einen geprüften Commit oder Tag zeigen. Eine Veröffentlichung auf pub.dev wird nicht vorausgesetzt.
 
 Die Web-Demo verwendet eine lokale Pfadabhängigkeit. Ihr aktueller Web-Bootstrap benötigt Flutter ab 3.22 mit Dart ab 3.4:
 
@@ -338,13 +349,13 @@ sequenceDiagram
   end
 ```
 
-Die Roadmap ist unverbindlich. Mögliche nächste Schritte sind weitere Exportziele und eine Veröffentlichung auf pub.dev nach Freigabe durch den Repository-Eigentümer. Frame-, GPU- und Speicherprofiling bleiben außerhalb des Umfangs dieses Packages.
+Die Roadmap ist unverbindlich. Mögliche nächste Schritte sind weitere Exportziele und automatisierte Veröffentlichungen auf pub.dev über GitHub Actions. Frame-, GPU- und Speicherprofiling bleiben außerhalb des Umfangs dieses Packages.
 
 ### Migration und Lizenz
 
 Die öffentlichen Methoden aus 1.0.0 und 1.1.0 bleiben verfügbar. `getTimeline()` ist über dieselbe öffentliche Klasse erreichbar; der historische Import `src/flutter_profiler_base.dart` leitet weiter auf die Implementierung. Für neue Anwendungen wird ausschließlich `package:flutter_profiler/flutter_profiler.dart` empfohlen. Berichte enthalten drei Nachkommastellen, die Historie ist standardmäßig auf 1000 Einträge begrenzt, und `configure` sowie `clear` verwerfen laufende Aufgaben. Debug und Profile zeichnen standardmäßig auf, Release nicht. JSON-Parser sollten zusätzliche Felder tolerieren und für präzise Auswertung `duration_us` verwenden. Schema 3 fügt `detailed_statistics` hinzu; die bisherigen JSON-Felder bleiben bestehen.
 
-Das Repository enthält derzeit keine LICENSE-Datei. Es wird hiermit keine Lizenz im Namen des Eigentümers festgelegt.
+Das Package steht unter der MIT-Lizenz. Details enthält die Datei [LICENSE](LICENSE).
 
 </details>
 
@@ -407,17 +418,28 @@ final settings = await loadSettings().profiled('Settings');
 
 ### Installation
 
-Add the package directly from GitHub:
+The package is published on [pub.dev](https://pub.dev/packages/flutter_profiler) and can be added with:
+
+```sh
+flutter pub add flutter_profiler
+```
+
+Alternatively, add the dependency to `pubspec.yaml` manually:
+
+```yaml
+dependencies:
+  flutter_profiler: ^1.2.0
+```
+
+Unreleased changes can be used from GitHub. For reproducible builds, point `ref` to a reviewed commit or a tag such as `v1.2.0`:
 
 ```yaml
 dependencies:
   flutter_profiler:
     git:
       url: https://github.com/jonasermert/Flutter-Profiler.git
-      ref: master
+      ref: v1.2.0
 ```
-
-For reproducible builds, point `ref` to a reviewed commit or tag. A pub.dev release is not assumed.
 
 The web demo uses a local path dependency. Its current web bootstrap requires Flutter 3.22 or later and Dart 3.4 or later:
 
@@ -678,12 +700,12 @@ sequenceDiagram
   end
 ```
 
-The roadmap is non-binding. Possible future work includes additional export destinations and a pub.dev release after approval by the repository owner. Frame, GPU, and memory profiling remain outside this package's scope.
+The roadmap is non-binding. Possible future work includes additional export destinations and automated pub.dev publishing through GitHub Actions. Frame, GPU, and memory profiling remain outside this package's scope.
 
 ### Migration and license
 
 The public methods from 1.0.0 and 1.1.0 remain available. `getTimeline()` is available through the same public class; the historical `src/flutter_profiler_base.dart` import forwards to the implementation. New applications should use `package:flutter_profiler/flutter_profiler.dart`. Reports use three decimal places, history is limited to 1,000 entries by default, and `configure` and `clear` discard running tasks. Recording is enabled by default in debug and profile builds and disabled in release. JSON parsers should tolerate additional fields and use `duration_us` for precise analysis. Schema 3 adds `detailed_statistics` while preserving existing JSON fields.
 
-The repository currently has no LICENSE file. This README does not assign a license on behalf of the owner.
+The package is released under the MIT License. See [LICENSE](LICENSE) for details.
 
 </details>

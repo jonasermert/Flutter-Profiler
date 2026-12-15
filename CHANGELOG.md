@@ -4,7 +4,7 @@
 
 Per-Task-Statistiken ergänzen Anzahl, Fehler, Minimum, Maximum, Mittelwert, p50, p95 und Gesamtzeit aus der begrenzten Historie. JSON-Exporte verwenden Schema 3 und ergänzen `detailed_statistics`, ohne die bisherigen Felder zu entfernen. Ein CSV-Export mit korrekt maskierten Tasknamen und die Future-Erweiterung `.profiled(key)` erweitern die öffentliche API.
 
-Das Live-Overlay zeigt p95 und Fehleranzahl pro Task. Das Beispiel demonstriert eine profiled Future und eine fehlschlagende Anfrage. Die README wurde zweisprachig neu strukturiert und beschreibt Installation, API, Exporte, Tests und Architektur.
+Das Live-Overlay zeigt p95 und Fehleranzahl pro Task. Das Beispiel demonstriert eine profiled Future und eine fehlschlagende Anfrage. Die README wurde zweisprachig neu strukturiert und beschreibt Installation, API, Exporte, Tests und Architektur. Das Package steht unter der MIT-Lizenz und wird erstmals auf pub.dev veröffentlicht.
 
 ## 1.1.0
 
