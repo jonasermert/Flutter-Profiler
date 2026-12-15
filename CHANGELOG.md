@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0
+
+Per-Task-Statistiken ergänzen Anzahl, Fehler, Minimum, Maximum, Mittelwert, p50, p95 und Gesamtzeit aus der begrenzten Historie. JSON-Exporte verwenden Schema 3 und ergänzen `detailed_statistics`, ohne die bisherigen Felder zu entfernen. Ein CSV-Export mit korrekt maskierten Tasknamen und die Future-Erweiterung `.profiled(key)` erweitern die öffentliche API.
+
+Das Live-Overlay zeigt p95 und Fehleranzahl pro Task. Das Beispiel demonstriert eine profiled Future und eine fehlschlagende Anfrage. Die README wurde zweisprachig neu strukturiert und beschreibt Installation, API, Exporte, Tests und Architektur.
+
 ## 1.1.0
 
 Die Profiler-Implementierungen wurden zusammengeführt. Unabhängige TimelineTask-Messungen unterstützen parallele und verschachtelte Aufgaben mit identischen Namen. trace ergänzt synchrones Profiling, begin liefert unabhängig abschließbare Handles, und traceFuture bewahrt Rückgabewerte sowie ursprüngliche Fehler und Stacktraces. Fehlgeschlagene Aufgaben werden im Export gekennzeichnet.
