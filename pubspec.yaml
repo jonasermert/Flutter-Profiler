@@ -1,6 +1,6 @@
 name: flutter_profiler
 description: Ein leichtgewichtiger Performance-Profiler für Flutter-Apps mit Live-Overlay und JSON-Export.
-version: 1.1.0
+version: 1.2.0
 homepage: https://github.com/jonasermert/Flutter-Profiler
 repository: https://github.com/jonasermert/Flutter-Profiler
 
