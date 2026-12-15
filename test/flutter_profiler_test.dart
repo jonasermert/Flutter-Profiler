@@ -83,6 +83,18 @@ void main() {
       expect(FlutterProfiler.activeCount, 0);
     });
 
+    test('should profile futures while preserving values and errors', () async {
+      expect(await Future<int>.value(42).profiled('extension'), 42);
+      final error = StateError('extension failure');
+      await expectLater(
+        Future<int>.error(error).profiled('extension failure'),
+        throwsA(same(error)),
+      );
+      expect(FlutterProfiler.entries, hasLength(2));
+      expect(FlutterProfiler.entries.first.failed, isFalse);
+      expect(FlutterProfiler.entries.last.failed, isTrue);
+    });
+
     test('should discard running measurements after clear', () async {
       final pending = Completer<int>();
       final old = FlutterProfiler.traceFuture('same', () => pending.future);
@@ -187,6 +199,18 @@ void main() {
       expect(() => FlutterProfiler.entries.clear(), throwsUnsupportedError);
       expect(() => FlutterProfiler.getReport().clear(), throwsUnsupportedError);
       expect(FlutterProfiler.entries.single.key, 'task');
+    });
+
+    test('should export CSV with escaped task names', () {
+      FlutterProfiler.trace('task, "quoted"', () => null);
+
+      final csv = FlutterProfiler.exportCsv();
+      final rows = csv.split('\n');
+      expect(rows.first, 'key,duration_us,timestamp,failed');
+      expect(rows[1], startsWith('"task, ""quoted""",'));
+      expect(rows[1], endsWith(',false'));
+      expect(rows, hasLength(3));
+      expect(FlutterProfiler.exportCsv(), contains('duration_us'));
     });
 
     test('should validate settings before discarding history', () {

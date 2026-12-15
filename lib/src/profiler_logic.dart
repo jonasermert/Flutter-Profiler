@@ -178,6 +178,19 @@ class FlutterProfiler {
         'raw_timeline': _entries.map((entry) => entry.toJson()).toList(),
       });
 
+  /// Exports the retained timeline as CSV with a header row.
+  static String exportCsv() {
+    final buffer = StringBuffer('key,duration_us,timestamp,failed\n');
+    for (final entry in _entries) {
+      buffer
+        ..write(_escapeCsv(entry.key))
+        ..write(',${entry.elapsed.inMicroseconds},')
+        ..write(_escapeCsv(entry.timestamp.toIso8601String()))
+        ..write(',${entry.failed}\n');
+    }
+    return buffer.toString();
+  }
+
   /// Discards history and cancels active measurements without late results.
   static void clear() {
     for (final measurement in _active.toList()) {
@@ -208,6 +221,11 @@ class FlutterProfiler {
     }
     _changes.add(null);
   }
+}
+
+String _escapeCsv(String value) {
+  if (!value.contains(RegExp('[,"\r\n]'))) return value;
+  return '"${value.replaceAll('"', '""')}"';
 }
 
 ProfileStatistics _calculateStatistics(String key, List<ProfileEntry> entries) {
