@@ -111,6 +111,7 @@ class _ProfilerOverlayState extends State<ProfilerOverlay> {
 
   Widget _buildPanel() {
     final report = FlutterProfiler.getReport();
+    final statistics = FlutterProfiler.getStatistics();
     return DefaultTextStyle(
       style: const TextStyle(color: Colors.white, fontSize: 14),
       child: Column(
@@ -142,6 +143,8 @@ class _ProfilerOverlayState extends State<ProfilerOverlay> {
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Text(
                   '${entry.key}: ${entry.value}'
+                  ' · p95 ${(statistics[entry.key]!.p95.inMicroseconds / 1000).toStringAsFixed(3)}ms'
+                  ' · Fehler ${statistics[entry.key]!.failures}'
                   '${FlutterProfiler.isSlow(entry.key) ? ' · Langsam' : ''}',
                   style: TextStyle(
                     color: FlutterProfiler.isSlow(entry.key)
