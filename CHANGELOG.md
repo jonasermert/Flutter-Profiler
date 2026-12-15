@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1
+
+Make the README English-only and update installation instructions for the pub.dev release.
+
 ## 1.2.0
 
 Per-Task-Statistiken ergänzen Anzahl, Fehler, Minimum, Maximum, Mittelwert, p50, p95 und Gesamtzeit aus der begrenzten Historie. JSON-Exporte verwenden Schema 3 und ergänzen `detailed_statistics`, ohne die bisherigen Felder zu entfernen. Ein CSV-Export mit korrekt maskierten Tasknamen und die Future-Erweiterung `.profiled(key)` erweitern die öffentliche API.
