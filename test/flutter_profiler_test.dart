@@ -105,14 +105,78 @@ void main() {
       expect(FlutterProfiler.getReport().keys, ['new']);
       final data = jsonDecode(FlutterProfiler.exportTimelineJson())
           as Map<String, dynamic>;
-      expect(data['schema_version'], 2);
+      expect(data['schema_version'], 3);
       expect(data['max_entries'], 2);
       expect(data['raw_timeline'], hasLength(2));
+      expect(data['detailed_statistics'], contains('new'));
       final entry = FlutterProfiler.entries.last;
       expect(entry.toJson()['duration_us'], entry.elapsed.inMicroseconds);
       expect(entry.timestamp.isUtc, isTrue);
       expect(FlutterProfiler.getReport()['new'],
           '${(FlutterProfiler.entries.fold<int>(0, (sum, e) => sum + e.elapsed.inMicroseconds) / 2 / 1000).toStringAsFixed(3)}ms (x2)');
+    });
+
+    test('should calculate nearest-rank statistics from retained samples', () {
+      for (var index = 1; index <= 25; index++) {
+        FlutterProfiler.trace('sample', () {
+          var result = 0;
+          for (var iteration = 0; iteration < index * 100; iteration++) {
+            result += iteration;
+          }
+          return result;
+        });
+      }
+      expect(
+        () => FlutterProfiler.trace('sample', () => throw StateError('failed')),
+        throwsA(isA<StateError>()),
+      );
+
+      final samples = FlutterProfiler.entries
+          .where((entry) => entry.key == 'sample')
+          .map((entry) => entry.elapsed.inMicroseconds)
+          .toList()
+        ..sort();
+      final statistics = FlutterProfiler.statisticsFor('sample')!;
+
+      expect(statistics.key, 'sample');
+      expect(statistics.count, 26);
+      expect(statistics.failures, 1);
+      expect(statistics.min.inMicroseconds, samples.first);
+      expect(statistics.max.inMicroseconds, samples.last);
+      expect(statistics.total.inMicroseconds,
+          samples.fold<int>(0, (total, sample) => total + sample));
+      expect(statistics.average.inMicroseconds,
+          statistics.total.inMicroseconds ~/ statistics.count);
+      expect(statistics.p50.inMicroseconds, samples[(26 * 50 + 99) ~/ 100 - 1]);
+      expect(statistics.p95.inMicroseconds, samples[(26 * 95 + 99) ~/ 100 - 1]);
+      expect(statistics.toJson()['count'], 26);
+      expect(
+          FlutterProfiler.getStatistics()['sample']!.count, statistics.count);
+    });
+
+    test('should return empty statistics for empty history and unknown keys',
+        () {
+      expect(FlutterProfiler.getStatistics(), isEmpty);
+      expect(FlutterProfiler.statisticsFor('unknown'), isNull);
+    });
+
+    test('should calculate statistics from the bounded retained history', () {
+      FlutterProfiler.configure(maxEntries: 3);
+      for (var index = 0; index < 5; index++) {
+        FlutterProfiler.trace(index.isEven ? 'even' : 'odd', () => index);
+      }
+
+      final statistics = FlutterProfiler.getStatistics();
+      expect(FlutterProfiler.entries, hasLength(3));
+      expect(statistics.keys, containsAll(['even', 'odd']));
+      expect(statistics['even']!.count, 2);
+      expect(statistics['odd']!.count, 1);
+      expect(
+          statistics['odd']!.total,
+          FlutterProfiler.entries
+              .firstWhere((entry) => entry.key == 'odd')
+              .elapsed);
+      expect(() => statistics.clear(), throwsUnsupportedError);
     });
 
     test('should protect snapshots against caller mutation', () {
