@@ -6,6 +6,7 @@ import 'dart:developer' as dev;
 import 'package:flutter/foundation.dart';
 
 import 'profile_entry.dart';
+import 'profile_statistics.dart';
 
 /// Measures tasks independently and retains a bounded completion history.
 ///
@@ -136,6 +137,25 @@ class FlutterProfiler {
     });
   }
 
+  /// Statistics grouped by task name over the retained history.
+  static Map<String, ProfileStatistics> getStatistics() {
+    final grouped = <String, List<ProfileEntry>>{};
+    for (final entry in _entries) {
+      grouped.putIfAbsent(entry.key, () => <ProfileEntry>[]).add(entry);
+    }
+    return Map.unmodifiable({
+      for (final group in grouped.entries)
+        group.key: _calculateStatistics(group.key, group.value),
+    });
+  }
+
+  /// Statistics for [key], or `null` when it has no retained measurements.
+  static ProfileStatistics? statisticsFor(String key) {
+    final matching = _entries.where((entry) => entry.key == key).toList();
+    if (matching.isEmpty) return null;
+    return _calculateStatistics(key, matching);
+  }
+
   /// Whether the latest retained sample strictly exceeds [slowThreshold].
   static bool isSlow(String key) {
     for (final entry in _entries.toList().reversed) {
@@ -144,13 +164,17 @@ class FlutterProfiler {
     return false;
   }
 
-  /// Exports legacy fields together with precision and retention metadata.
+  /// Exports legacy fields with precise timeline and detailed statistics.
   static String exportTimelineJson() => jsonEncode({
-        'schema_version': 2,
+        'schema_version': 3,
         'export_date': DateTime.now().toUtc().toIso8601String(),
         'max_entries': _maxEntries,
         'slow_threshold_us': _slowThreshold.inMicroseconds,
         'statistics': getReport(),
+        'detailed_statistics': {
+          for (final item in getStatistics().entries)
+            item.key: item.value.toJson(),
+        },
         'raw_timeline': _entries.map((entry) => entry.toJson()).toList(),
       });
 
@@ -184,6 +208,27 @@ class FlutterProfiler {
     }
     _changes.add(null);
   }
+}
+
+ProfileStatistics _calculateStatistics(String key, List<ProfileEntry> entries) {
+  final durations =
+      entries.map((entry) => entry.elapsed.inMicroseconds).toList()..sort();
+  final total = durations.fold<int>(0, (sum, duration) => sum + duration);
+  final count = durations.length;
+  final p50Rank = (count * 50 + 99) ~/ 100;
+  final p95Rank = (count * 95 + 99) ~/ 100;
+
+  return ProfileStatistics(
+    key: key,
+    count: count,
+    failures: entries.where((entry) => entry.failed).length,
+    min: Duration(microseconds: durations.first),
+    max: Duration(microseconds: durations.last),
+    average: Duration(microseconds: total ~/ count),
+    p50: Duration(microseconds: durations[p50Rank - 1]),
+    p95: Duration(microseconds: durations[p95Rank - 1]),
+    total: Duration(microseconds: total),
+  );
 }
 
 /// An independent measurement handle; [stop] is idempotent.
