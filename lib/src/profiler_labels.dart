@@ -26,6 +26,12 @@ final class ProfilerLabels {
     this.exportFailed = 'Export failed. Try again.',
     this.reset = 'Reset',
     this.resetDone = 'Measurements reset.',
+    this.showDetails = 'Show recent runs',
+    this.hideDetails = 'Hide recent runs',
+    this.recentRuns = 'Recent runs',
+    this.failed = 'Failed',
+    this.partOf = 'Part of',
+    this.more = 'more',
   });
 
   /// Creates German labels.
@@ -51,6 +57,12 @@ final class ProfilerLabels {
           exportFailed: 'Export fehlgeschlagen. Erneut versuchen.',
           reset: 'Zurücksetzen',
           resetDone: 'Messungen zurückgesetzt.',
+          showDetails: 'Letzte Messungen anzeigen',
+          hideDetails: 'Letzte Messungen ausblenden',
+          recentRuns: 'Letzte Messungen',
+          failed: 'Fehlgeschlagen',
+          partOf: 'Teil von',
+          more: 'weitere',
         );
 
   /// The panel heading.
@@ -115,4 +127,22 @@ final class ProfilerLabels {
 
   /// Confirms a reset.
   final String resetDone;
+
+  /// Describes a closed task to assistive technology.
+  final String showDetails;
+
+  /// Describes an open task to assistive technology.
+  final String hideDetails;
+
+  /// The heading above the latest runs of an open task.
+  final String recentRuns;
+
+  /// Marks a failed run.
+  final String failed;
+
+  /// Precedes the name of the task that a run is part of.
+  final String partOf;
+
+  /// Follows the number of parts that are not shown.
+  final String more;
 }

@@ -48,4 +48,16 @@ final class ProfileEntry {
         if (parentId case final parentId?) 'parent_id': parentId,
         if (tags.isNotEmpty) 'tags': tags,
       };
+
+  /// One readable line, such as `API: 12.300ms · failed · method: GET`.
+  @override
+  String toString() => [
+        '$key: ${formatMilliseconds(elapsed)}',
+        if (failed) 'failed',
+        for (final tag in tags.entries) '${tag.key}: ${tag.value}',
+      ].join(' · ');
 }
+
+/// Formats [duration] in milliseconds with microsecond precision.
+String formatMilliseconds(Duration duration) =>
+    '${(duration.inMicroseconds / 1000).toStringAsFixed(3)}ms';
