@@ -8,6 +8,7 @@ The panel is now in English by default. Pass `labels: ProfilerLabels.german()` t
 - Add a CSV export to the panel with an optional `onExportCsv` callback.
 - Wait for futures returned by `onExport` before reporting success, and report their errors.
 - Add `slowThresholds` for individual tasks to `FlutterProfiler.configure`, along with `thresholdFor`. JSON exports list them in the additional field `slow_thresholds_us`; the schema version stays 3.
+- Make the panel reachable with Tab when it is used in an app `builder`. Previously the focus stayed within the current page.
 - Print a warning in debug builds when `trace` receives an asynchronous callback.
 - Cache statistics per task, update the panel at most every 100 ms and skip its calculations while it is collapsed.
 
