@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.0
+
+- Add an extension for Dart DevTools: a timeline with nested and overlapping tasks, statistics, details of every run, filters, pause and export. It works without additional code for everything recorded with `FlutterProfiler`.
+- No breaking changes. The package download grows to about 4 MB, because it contains the extension. The size of your app does not change.
+
 ## 2.3.0
 
 - Load a JSON export with `Profiler.fromTimelineJson` and compare two histories with `compareWith`. `ProfileEntry.fromJson` reads single measurements.
