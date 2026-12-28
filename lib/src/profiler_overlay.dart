@@ -1,13 +1,31 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'profile_statistics.dart';
+import 'profiler_labels.dart';
 import 'profiler_logic.dart';
 
 const _panelColor = Color(0xF2222222);
 const _textColor = Color(0xFFFFFFFF);
+
+/// The shortest time between two panel updates caused by new measurements.
+const _updateInterval = Duration(milliseconds: 100);
+
+/// The order of tasks in the profiler panel.
+enum ProfilerSort {
+  /// Tasks in the order in which they were first recorded.
+  recorded,
+
+  /// Tasks with the highest 95th percentile first.
+  p95,
+
+  /// Tasks with the highest total duration first.
+  total,
+}
 
 /// A scrollable development panel above [child], hidden in release by default.
 ///
@@ -22,6 +40,11 @@ class ProfilerOverlay extends StatefulWidget {
     required this.child,
     this.enabled = !kReleaseMode,
     this.onExport,
+    this.onExportCsv,
+    this.initiallyExpanded = true,
+    this.alignment = Alignment.topRight,
+    this.initialSort = ProfilerSort.recorded,
+    this.labels = const ProfilerLabels(),
   });
 
   /// The application content beneath the panel.
@@ -31,47 +54,102 @@ class ProfilerOverlay extends StatefulWidget {
   final bool enabled;
 
   /// Receives JSON instead of copying it to the system clipboard when supplied.
-  final ValueChanged<String>? onExport;
+  ///
+  /// The panel waits for a returned future before it reports success, and
+  /// reports its error if it fails.
+  final FutureOr<void> Function(String json)? onExport;
+
+  /// Receives CSV instead of copying it to the system clipboard when supplied.
+  ///
+  /// Futures are handled as in [onExport].
+  final FutureOr<void> Function(String csv)? onExportCsv;
+
+  /// Whether the panel starts expanded.
+  final bool initiallyExpanded;
+
+  /// Where the panel is placed above [child].
+  final AlignmentGeometry alignment;
+
+  /// The order of tasks until it is changed in the panel.
+  final ProfilerSort initialSort;
+
+  /// The texts shown in the panel.
+  final ProfilerLabels labels;
 
   @override
   State<ProfilerOverlay> createState() => _ProfilerOverlayState();
 }
 
 class _ProfilerOverlayState extends State<ProfilerOverlay> {
-  bool _expanded = true;
+  late bool _expanded = widget.initiallyExpanded;
+  late ProfilerSort _sort = widget.initialSort;
+  late final StreamSubscription<void> _subscription;
+  Timer? _updateTimer;
+  bool _updatePending = false;
   bool _exporting = false;
   String? _feedback;
 
-  Future<void> _export() async {
+  @override
+  void initState() {
+    super.initState();
+    _subscription = FlutterProfiler.changes.listen((_) => _scheduleUpdate());
+  }
+
+  @override
+  void dispose() {
+    unawaited(_subscription.cancel());
+    _updateTimer?.cancel();
+    super.dispose();
+  }
+
+  /// Updates at once, then at most once per [_updateInterval].
+  void _scheduleUpdate() {
+    if (!widget.enabled || !_expanded) return;
+    if (_updateTimer != null) {
+      _updatePending = true;
+      return;
+    }
+    setState(() {});
+    _updateTimer = Timer(_updateInterval, () {
+      _updateTimer = null;
+      if (!_updatePending) return;
+      _updatePending = false;
+      _scheduleUpdate();
+    });
+  }
+
+  Future<void> _export(
+    String Function() createExport,
+    FutureOr<void> Function(String)? callback,
+  ) async {
     setState(() {
       _exporting = true;
       _feedback = null;
     });
+    String feedback;
     try {
-      final json = FlutterProfiler.exportTimelineJson();
-      if (widget.onExport case final callback?) {
-        callback(json);
+      final data = createExport();
+      if (callback != null) {
+        await callback(data);
+        feedback = widget.labels.exported;
       } else {
-        await Clipboard.setData(ClipboardData(text: json));
-      }
-      if (mounted) {
-        setState(() => _feedback = widget.onExport == null
-            ? 'JSON in Zwischenablage kopiert.'
-            : 'JSON exportiert.');
+        await Clipboard.setData(ClipboardData(text: data));
+        feedback = widget.labels.copied;
       }
     } catch (error, stackTrace) {
-      if (mounted) {
-        setState(() => _feedback = 'Export fehlgeschlagen. Erneut versuchen.');
-      }
+      feedback = widget.labels.exportFailed;
       FlutterError.reportError(FlutterErrorDetails(
         exception: error,
         stack: stackTrace,
         library: 'flutter_profiler',
         context: ErrorDescription('while exporting profiler history'),
       ));
-    } finally {
-      if (mounted) setState(() => _exporting = false);
     }
+    if (!mounted) return;
+    setState(() {
+      _exporting = false;
+      _feedback = feedback;
+    });
   }
 
   @override
@@ -86,7 +164,7 @@ class _ProfilerOverlayState extends State<ProfilerOverlay> {
             minimum: const EdgeInsets.all(8),
             child: LayoutBuilder(builder: (context, constraints) {
               return Align(
-                alignment: Alignment.topRight,
+                alignment: widget.alignment,
                 child: SizedBox(
                   width: math.min(320, constraints.maxWidth),
                   child: DecoratedBox(
@@ -108,10 +186,7 @@ class _ProfilerOverlayState extends State<ProfilerOverlay> {
                       child: SingleChildScrollView(
                         primary: false,
                         padding: const EdgeInsets.all(12),
-                        child: StreamBuilder<void>(
-                          stream: FlutterProfiler.changes,
-                          builder: (context, snapshot) => _buildPanel(),
-                        ),
+                        child: _buildPanel(),
                       ),
                     ),
                   ),
@@ -124,9 +199,43 @@ class _ProfilerOverlayState extends State<ProfilerOverlay> {
     );
   }
 
+  List<ProfileStatistics> _sortedStatistics() {
+    final statistics = FlutterProfiler.getStatistics().values.toList();
+    // mergeSort is stable, so equal tasks keep their recorded order.
+    switch (_sort) {
+      case ProfilerSort.recorded:
+        break;
+      case ProfilerSort.p95:
+        mergeSort(statistics, compare: (a, b) => b.p95.compareTo(a.p95));
+      case ProfilerSort.total:
+        mergeSort(statistics, compare: (a, b) => b.total.compareTo(a.total));
+    }
+    return statistics;
+  }
+
+  Widget _buildTask(ProfileStatistics task) {
+    final labels = widget.labels;
+    final slow = FlutterProfiler.isSlow(task.key);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Text(
+        [
+          '${task.key}: ${_milliseconds(task.average)} (x${task.count})',
+          'p95 ${_milliseconds(task.p95)}',
+          if (_sort == ProfilerSort.total)
+            '${labels.total} ${_milliseconds(task.total)}',
+          '${labels.failures} ${task.failures}',
+          if (slow) labels.slow,
+        ].join(' · '),
+        style: TextStyle(color: slow ? const Color(0xFFFFAB40) : _textColor),
+      ),
+    );
+  }
+
   Widget _buildPanel() {
-    final report = FlutterProfiler.getReport();
-    final statistics = FlutterProfiler.getStatistics();
+    final labels = widget.labels;
+    // A collapsed panel must not cost anything, so skip the statistics.
+    final tasks = _expanded ? _sortedStatistics() : const <ProfileStatistics>[];
     return DefaultTextStyle(
       style: const TextStyle(
         color: _textColor,
@@ -140,9 +249,9 @@ class _ProfilerOverlayState extends State<ProfilerOverlay> {
         children: [
           _PanelButton(
             onPressed: () => setState(() => _expanded = !_expanded),
-            tooltip: _expanded ? 'Profiler einklappen' : 'Profiler ausklappen',
+            tooltip: _expanded ? labels.collapse : labels.expand,
             child: Row(children: [
-              const Expanded(child: Text('Profiler')),
+              Expanded(child: Text(labels.title)),
               CustomPaint(
                 size: const Size(12, 8),
                 painter: _ChevronPainter(pointsUp: _expanded),
@@ -158,46 +267,63 @@ class _ProfilerOverlayState extends State<ProfilerOverlay> {
               ),
             ),
             if (!FlutterProfiler.enabled)
-              const Text('Messungen sind deaktiviert.')
-            else if (report.isEmpty)
-              const Text('Noch keine abgeschlossenen Messungen.'),
-            for (final entry in report.entries)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Text(
-                  '${entry.key}: ${entry.value}'
-                  ' · p95 ${(statistics[entry.key]!.p95.inMicroseconds / 1000).toStringAsFixed(3)}ms'
-                  ' · Fehler ${statistics[entry.key]!.failures}'
-                  '${FlutterProfiler.isSlow(entry.key) ? ' · Langsam' : ''}',
-                  style: TextStyle(
-                    color: FlutterProfiler.isSlow(entry.key)
-                        ? const Color(0xFFFFAB40)
-                        : _textColor,
+              Text(labels.recordingDisabled)
+            else if (tasks.isEmpty)
+              Text(labels.empty),
+            if (tasks.length > 1)
+              _PanelButton(
+                onPressed: () => setState(() => _sort = ProfilerSort
+                    .values[(_sort.index + 1) % ProfilerSort.values.length]),
+                child: Text('${labels.sort}: ${switch (_sort) {
+                  ProfilerSort.recorded => labels.sortRecorded,
+                  ProfilerSort.p95 => labels.sortP95,
+                  ProfilerSort.total => labels.sortTotal,
+                }}'),
+              ),
+            for (final task in tasks) _buildTask(task),
+            const SizedBox(height: 8),
+            Text(
+              labels.note,
+              style: const TextStyle(color: Color(0xB3FFFFFF), fontSize: 12),
+            ),
+            const SizedBox(height: 8),
+            if (_exporting)
+              _PanelButton(
+                onPressed: null,
+                filled: true,
+                child: Text(labels.exporting, textAlign: TextAlign.center),
+              )
+            else
+              Row(children: [
+                Expanded(
+                  child: _PanelButton(
+                    onPressed: () => _export(
+                      FlutterProfiler.exportTimelineJson,
+                      widget.onExport,
+                    ),
+                    filled: true,
+                    child: Text(labels.exportJson, textAlign: TextAlign.center),
                   ),
                 ),
-              ),
-            const SizedBox(height: 8),
-            const Text(
-              'Aufgabendauer, keine FPS-Messung. '
-              'Durchschnitte gelten für die gespeicherte Historie.',
-              style: TextStyle(color: Color(0xB3FFFFFF), fontSize: 12),
-            ),
-            const SizedBox(height: 8),
-            _PanelButton(
-              onPressed: _exporting ? null : _export,
-              filled: true,
-              child: Text(
-                _exporting ? 'Export läuft …' : 'JSON exportieren',
-                textAlign: TextAlign.center,
-              ),
-            ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _PanelButton(
+                    onPressed: () => _export(
+                      FlutterProfiler.exportCsv,
+                      widget.onExportCsv,
+                    ),
+                    filled: true,
+                    child: Text(labels.exportCsv, textAlign: TextAlign.center),
+                  ),
+                ),
+              ]),
             const SizedBox(height: 4),
             _PanelButton(
               onPressed: () {
                 FlutterProfiler.clear();
-                setState(() => _feedback = 'Messungen zurückgesetzt.');
+                setState(() => _feedback = labels.resetDone);
               },
-              child: const Text('Zurücksetzen', textAlign: TextAlign.center),
+              child: Text(labels.reset, textAlign: TextAlign.center),
             ),
             if (_feedback case final feedback?)
               Semantics(liveRegion: true, child: Text(feedback)),
@@ -207,6 +333,9 @@ class _ProfilerOverlayState extends State<ProfilerOverlay> {
     );
   }
 }
+
+String _milliseconds(Duration duration) =>
+    '${(duration.inMicroseconds / 1000).toStringAsFixed(3)}ms';
 
 /// A button that works without Material, an Overlay or a Navigator above it.
 class _PanelButton extends StatefulWidget {

@@ -17,7 +17,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('request:'), findsOneWidget);
 
-      await tester.tap(find.text('Zurücksetzen'));
+      await tester.tap(find.text('Reset'));
       await tester.pumpAndSettle();
       expect(FlutterProfiler.entries, isEmpty);
       expect(tester.takeException(), isNull);
