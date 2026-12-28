@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'panel_focus.dart';
 import 'profile_statistics.dart';
 import 'profiler_labels.dart';
 import 'profiler_logic.dart';
@@ -155,6 +156,10 @@ class _ProfilerOverlayState extends State<ProfilerOverlay> {
   @override
   Widget build(BuildContext context) {
     if (!widget.enabled) return widget.child;
+    return PanelFocus(builder: _buildStack);
+  }
+
+  Widget _buildStack(BuildContext context, PanelFocusState focus) {
     return Stack(
       fit: StackFit.passthrough,
       children: [
@@ -186,7 +191,7 @@ class _ProfilerOverlayState extends State<ProfilerOverlay> {
                       child: SingleChildScrollView(
                         primary: false,
                         padding: const EdgeInsets.all(12),
-                        child: _buildPanel(),
+                        child: focus.wrapPanel(_buildPanel()),
                       ),
                     ),
                   ),

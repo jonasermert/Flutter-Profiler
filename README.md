@@ -240,7 +240,7 @@ Omitted settings keep their value. **Every call to `configure` also clears the h
 
 ## Live overlay
 
-The panel updates when a measurement completes, at most every 100 ms. While collapsed it calculates nothing. It respects the safe area and large system text, scrolls when space is tight and works with a keyboard.
+The panel updates when a measurement completes, at most every 100 ms. While collapsed it calculates nothing. It respects the safe area and large system text, scrolls when space is tight and works with a keyboard. Tab moves from the last control of a page into the panel and from there back to the page.
 
 | Element | What it does |
 | --- | --- |
@@ -497,7 +497,7 @@ flutter test --coverage
 | [Export](test/flutter_profiler_test.dart) | CSV quoting |
 | [Overlay](test/profiler_overlay_test.dart) | Updates, keyboard, screen readers, JSON export, reset, small screens and large text |
 | [Overlay options](test/profiler_overlay_options_test.dart) | Position, order, labels, limited updates, asynchronous and CSV exports |
-| [App builder](test/profiler_overlay_builder_test.dart) | Use in `MaterialApp.builder` and `WidgetsApp.builder` |
+| [App builder](test/profiler_overlay_builder_test.dart) | Use in `MaterialApp.builder` and `WidgetsApp.builder`, moving between app and panel with Tab |
 
 ## Migration
 
