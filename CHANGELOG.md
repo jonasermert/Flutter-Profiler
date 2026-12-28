@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1.1
+
+- Show the diagrams of the README as images. pub.dev displayed their source code before.
+- Add topics for the search on pub.dev.
+- Add a contribution guide.
+
+The code of the package is unchanged.
+
 ## 2.1.0
 
 - Tap a task in the panel to see its last three runs with their tags, failures and parts. A run that is part of another task names it.
