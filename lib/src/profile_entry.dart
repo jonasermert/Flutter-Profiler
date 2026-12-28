@@ -11,6 +11,43 @@ final class ProfileEntry {
     this.tags = const {},
   });
 
+  /// Reads a measurement written by [toJson], also by earlier versions.
+  ///
+  /// Throws a [FormatException] if [json] has missing or invalid fields.
+  factory ProfileEntry.fromJson(Map<String, dynamic> json) {
+    final timestamp = json['timestamp'];
+    final time = timestamp is String ? DateTime.tryParse(timestamp) : null;
+    final tags = json['tags'] ?? const <String, dynamic>{};
+    // Early exports contain only whole milliseconds.
+    final microseconds = json['duration_us'] ??
+        switch (json['duration']) {
+          final int milliseconds => milliseconds * 1000,
+          _ => null,
+        };
+    if (json case {'key': final String key}
+        when key.trim().isNotEmpty &&
+            microseconds is int &&
+            microseconds >= 0 &&
+            time != null &&
+            tags is Map &&
+            tags.entries
+                .every((tag) => tag.key is String && tag.value is String)) {
+      final failed = json['failed'],
+          id = json['id'],
+          parent = json['parent_id'];
+      return ProfileEntry(
+        key: key,
+        elapsed: Duration(microseconds: microseconds),
+        timestamp: time,
+        failed: failed == true,
+        id: id is int ? id : 0,
+        parentId: parent is int ? parent : null,
+        tags: Map.unmodifiable(tags.cast<String, String>()),
+      );
+    }
+    throw FormatException('Invalid measurement', json);
+  }
+
   /// The user-supplied task name.
   final String key;
 
