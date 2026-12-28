@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.0
+
+- Load a JSON export with `Profiler.fromTimelineJson` and compare two histories with `compareWith`. `ProfileEntry.fromJson` reads single measurements.
+- Measure work in a background isolate with `traceCompute`. Tasks measured there become parts. `addEntries` accepts measurements from isolates you manage yourself.
+- Measure how long pages take to open with `ProfilerNavigatorObserver`.
+
 ## 2.2.0
 
 - Add `maxEntriesPerTask`, so that frequent tasks no longer push rare ones out of the history. It is off by default.
