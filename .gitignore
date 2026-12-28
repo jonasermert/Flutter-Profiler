@@ -3,6 +3,7 @@
 
 # Build artifacts (should not be versioned)
 build/
+!extension/devtools/build/
 
 # IDE-specific files (VS Code, IntelliJ, Android Studio, Xcode)
 .vscode/

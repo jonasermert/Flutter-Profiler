@@ -1,0 +1,6 @@
+name: flutter_profiler
+issueTracker: https://github.com/jonasermert/Flutter-Profiler/issues
+version: 3.0.0
+# The "timeline" icon
+materialIconCodePoint: '0xe661'
+requiresConnection: true
