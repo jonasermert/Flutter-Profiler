@@ -55,7 +55,11 @@ void main() {
       profiler.dispose();
       running.stop();
       expect(profiler.trace('late', () => 3), 3);
+      expect(profiler.enabled, isFalse);
       profiler.configure(enabled: true);
+      expect(profiler.enabled, isFalse);
+      profiler.start('manual');
+      profiler.stop('manual');
       expect(profiler.entries, isEmpty);
       expect(profiler.activeCount, 0);
       await closed;
@@ -257,6 +261,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(profiler.entries, isEmpty);
       expect(FlutterProfiler.entries, hasLength(1));
+    });
+
+    testWidgets('should show that a disposed profiler does not record',
+        (tester) async {
+      profiler.dispose();
+      await tester.pumpWidget(app(profiler));
+      expect(find.text('Recording is disabled.'), findsOneWidget);
     });
 
     testWidgets('should follow a changed profiler', (tester) async {

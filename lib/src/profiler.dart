@@ -60,7 +60,9 @@ class Profiler {
   Stream<void> get changes => _changes.stream;
 
   /// Whether new measurements are recorded.
-  bool get enabled => _enabled;
+  ///
+  /// Always false after [dispose].
+  bool get enabled => _enabled && !_disposed;
 
   /// The maximum number of retained completed measurements.
   int get maxEntries => _maxEntries;
@@ -119,7 +121,7 @@ class Profiler {
   /// Starts a legacy named task; duplicate starts leave the original running.
   void start(String key, {Map<String, String> tags = const {}}) {
     _validateKey(key);
-    if (!_enabled || _manual.containsKey(key)) return;
+    if (!enabled || _manual.containsKey(key)) return;
     _manual[key] = begin(key, tags: tags);
   }
 
@@ -139,7 +141,7 @@ class Profiler {
     ProfileMeasurement? parent,
   ) {
     _validateKey(key);
-    if (!_enabled || _disposed) {
+    if (!enabled) {
       return ProfileMeasurement._(this, key, null, null, const {});
     }
     final measurement =
