@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.3.0
+
+The panel is now in English by default. Pass `labels: ProfilerLabels.german()` to keep the German texts, or `ProfilerLabels(...)` to change individual ones.
+
+- Add `initiallyExpanded`, `alignment` and `initialSort` to `ProfilerOverlay`, and a button that orders tasks by p95 or total time.
+- Add a CSV export to the panel with an optional `onExportCsv` callback.
+- Wait for futures returned by `onExport` before reporting success, and report their errors.
+- Add `slowThresholds` for individual tasks to `FlutterProfiler.configure`, along with `thresholdFor`. JSON exports list them in the additional field `slow_thresholds_us`; the schema version stays 3.
+- Print a warning in debug builds when `trace` receives an asynchronous callback.
+- Cache statistics per task, update the panel at most every 100 ms and skip its calculations while it is collapsed.
+
+Reports and statistics now list tasks in the order in which they were first recorded, even after their oldest measurements were removed.
+
 ## 1.2.2
 
 Fix `ProfilerOverlay` crashing with "No Overlay widget found" when used in `MaterialApp.builder`, the setup shown in the README and the example. The panel no longer depends on Material, so it also works in `CupertinoApp` and `WidgetsApp`. This removes the deprecated `package:flutter/material.dart` import while Flutter 3.16 stays supported. Measurements, exports and the public API are unchanged. The collapse button keeps its description for screen readers but no longer shows a visual tooltip.
