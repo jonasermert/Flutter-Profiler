@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show ComputeCallback;
 
+import 'devtools_service.dart';
 import 'profile_budget.dart';
 import 'profile_change.dart';
 import 'profile_entry.dart';
@@ -14,7 +15,15 @@ class FlutterProfiler {
   FlutterProfiler._();
 
   /// The shared profiler used by this class and, by default, by the overlay.
-  static final Profiler instance = Profiler();
+  ///
+  /// The DevTools extension of this package shows its history.
+  static final Profiler instance = _createInstance();
+
+  static Profiler _createInstance() {
+    final profiler = Profiler();
+    registerDevToolsService(profiler);
+    return profiler;
+  }
 
   /// Legacy 60 Hz heuristic; task duration is not a frame-jank measurement.
   static const int kPerformanceThreshold = 16;
