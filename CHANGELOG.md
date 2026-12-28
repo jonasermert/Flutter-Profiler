@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.2
+
+Fix `ProfilerOverlay` crashing with "No Overlay widget found" when used in `MaterialApp.builder`, the setup shown in the README and the example. The panel no longer depends on Material, so it also works in `CupertinoApp` and `WidgetsApp`. This removes the deprecated `package:flutter/material.dart` import while Flutter 3.16 stays supported. Measurements, exports and the public API are unchanged. The collapse button keeps its description for screen readers but no longer shows a visual tooltip.
+
 ## 1.2.1
 
 Make the README English-only and update installation instructions for the pub.dev release.
