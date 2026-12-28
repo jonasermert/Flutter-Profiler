@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.0
+
+- Tap a task in the panel to see its last three runs with their tags, failures and parts. A run that is part of another task names it.
+- Add `profileLogSink` to write measurements to the logging view of Dart DevTools or to your own output.
+- `ProfileEntry.toString` returns a readable line with duration, failure and tags.
+- Add texts for the new details to `ProfilerLabels`.
+
 ## 2.0.0
 
 **Breaking changes**

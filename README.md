@@ -32,6 +32,7 @@ It has no dependencies besides Flutter and runs on Android, iOS, web, Windows, m
 3. **Read the results**
    - [Live overlay](#live-overlay)
      - [The panel in use](#the-panel-in-use)
+     - [Recent runs](#recent-runs)
      - [Position, order and labels](#position-order-and-labels)
      - [Send exports elsewhere](#send-exports-elsewhere)
    - [Statistics](#statistics)
@@ -60,9 +61,9 @@ It has no dependencies besides Flutter and runs on Android, iOS, web, Windows, m
 
 The video adds the package, measures the checkout of a sample shop and finds its slow tasks in the panel. It also shows how to measure parts of a task and set budgets in tests.
 
-![Example app with the profiler panel listing four tasks, two of them slow and one with a failure](doc/screenshots/overlay.png)
+![Example app with the profiler panel listing seven tasks. Checkout is open and shows its tag and two parts.](doc/screenshots/overlay.png)
 
-*The [example app](example/flutter_profiler_example.dart) after one run. Tasks above their threshold are orange.*
+*The [example app](example/flutter_profiler_example.dart) after one run, with the details of the checkout open. Tasks above their threshold are orange.*
 
 **From a task to a result**
 
@@ -150,7 +151,7 @@ dependencies:
 
 ### Run the demo
 
-The demo measures a calculation, parallel requests, a profiled future and a failing request. Its web setup requires Flutter 3.22 and Dart 3.4 or later.
+The demo measures a calculation, a checkout with parts, parallel requests, a profiled future and a failing request. Its web setup requires Flutter 3.22 and Dart 3.4 or later.
 
 ```sh
 git clone https://github.com/jonasermert/Flutter-Profiler.git
@@ -307,7 +308,7 @@ The panel updates when a measurement completes, at most every 100 ms. While coll
 | --- | --- |
 | **Profiler** | Collapses or expands the panel |
 | **Sort** | Switches between recorded order, p95 and total time. Appears with two or more tasks. |
-| Task row | Shows the average, number of samples, p95 and failures. Slow tasks are orange. |
+| Task row | Shows the average, number of samples, p95 and failures. Slow tasks are orange. Tap it to see the [recent runs](#recent-runs). |
 | **Export JSON** · **Export CSV** | Copies the [export](#json-and-csv-export) to the clipboard |
 | **Reset** | Clears the history and discards running measurements |
 
@@ -323,9 +324,15 @@ The mockups show the real panel in sample apps. The tasks are simulated, their d
 
 ![Three phones with a sample shop: the collapsed panel, tasks sorted by p95 with a slow and failed order, and tasks sorted by total time after copying CSV](doc/mockups/mockup-phone.png)
 
+### Recent runs
+
+Tap a task to open its last three runs, newest first. Each run shows its duration, whether it failed, its [tags](#tags) and up to ten [parts](#parts-of-a-task), indented below it. If the run itself is part of another task, the panel names that task. Runs above the threshold are orange.
+
+The parent of a part appears once it has finished and as long as it is in the history.
+
 ### Position, order and labels
 
-![Desktop app with the panel at the bottom right, next to a chart](doc/mockups/mockup-desktop.png)
+![Desktop app with the panel at the bottom right. An open task shows its last three runs with tags and parts.](doc/mockups/mockup-desktop.png)
 
 ```dart
 ProfilerOverlay(
@@ -448,14 +455,14 @@ Use `duration_us` for analysis and let parsers ignore unknown fields.
 A sink receives every completed measurement, for example to write it to your log.
 
 ```dart
-void logSlowTasks(ProfileEntry entry) {
-  if (entry.elapsed > FlutterProfiler.thresholdFor(entry.key)) {
-    debugPrint('${entry.key} took ${entry.elapsed.inMilliseconds} ms');
-  }
-}
+final slowTasks = profileLogSink(
+  where: (entry) => entry.elapsed > FlutterProfiler.thresholdFor(entry.key),
+);
 
-FlutterProfiler.addSink(logSlowTasks);
+FlutterProfiler.addSink(slowTasks);
 ```
+
+`profileLogSink` writes lines such as `API: 312.400ms · method: GET` to the logging view of Dart DevTools. Pass `output: debugPrint` to print them, or your own function. Without `where` it writes every measurement. Any other function that takes a `ProfileEntry` works as a sink too, for example to send values to a monitoring service.
 
 `removeSink` stops it. Sinks run synchronously, so keep them short. Errors they throw go to `FlutterError` and do not affect the measured code. Handle errors of asynchronous work inside a sink yourself.
 
@@ -494,6 +501,7 @@ A failed test names the task and the value, such as `Load user: p95 250.000ms ex
 | [`ProfileEntry`](lib/src/profile_entry.dart) | One completed measurement |
 | [`ProfileStatistics`](lib/src/profile_statistics.dart) | Summary of one task |
 | [`ProfileBudget`](lib/src/profile_budget.dart) | Limits for one task |
+| [`profileLogSink`](lib/src/profile_log_sink.dart) | Writes measurements to a log |
 | [`ProfilerOverlay`](lib/src/profiler_overlay.dart) | Live panel with export and reset |
 | [`ProfilerLabels`](lib/src/profiler_labels.dart) | Texts of the panel |
 
@@ -587,7 +595,7 @@ classDiagram
 ## Known limits
 
 - The history exists only in memory and separately for each isolate.
-- The panel groups tasks by name. It does not show tags or nesting.
+- The panel groups tasks by name and shows tags and parts only for the last three runs. Exports contain all of them.
 - The number of running measurements is not limited. Stop every handle you begin.
 - The panel can cover controls of your app. [Move it or start it collapsed](#position-order-and-labels).
 
@@ -630,6 +638,7 @@ flutter test --coverage
 | [Thresholds and cache](test/profiler_thresholds_test.dart) | Thresholds per task, cached statistics, warning for asynchronous callbacks |
 | [Instances and new features](test/profiler_instance_test.dart) | Separate profilers, nesting, tags, sinks, budgets |
 | [Export](test/flutter_profiler_test.dart) | CSV quoting |
+| [Recent runs and log sink](test/profiler_details_test.dart) | Tags, nesting, limits, keyboard, screen readers, log lines |
 | [Overlay](test/profiler_overlay_test.dart) | Updates, keyboard, screen readers, JSON export, reset, small screens and large text |
 | [Overlay options](test/profiler_overlay_options_test.dart) | Position, order, labels, limited updates, asynchronous and CSV exports |
 | [App builder](test/profiler_overlay_builder_test.dart) | Use in `MaterialApp.builder` and `WidgetsApp.builder`, moving between app and panel with Tab |
@@ -653,10 +662,9 @@ Code written for 1.0.0 and 1.1.0 continues to work, apart from the changes above
 
 Possible next steps, without a fixed date:
 
-- Tags and nested tasks in the panel
-- Ready-made sinks for common logging services
+- A filter for tasks and tags in the panel
 
-Frame, GPU and memory profiling stay out of scope.
+Sinks for specific services stay out of the package, because each would add a dependency. Frame, GPU and memory profiling stay out of scope.
 
 ## License
 
