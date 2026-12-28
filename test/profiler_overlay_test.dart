@@ -204,7 +204,9 @@ void main() {
       ));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      await tester.scrollUntilVisible(find.text('Reset'), 300);
+      await tester.scrollUntilVisible(find.text('Reset'), 300,
+          // The filter field scrolls too.
+          scrollable: find.byType(Scrollable).first);
       await tester.tap(find.text('Reset'));
       await tester.pumpAndSettle();
       expect(FlutterProfiler.entries, isEmpty);

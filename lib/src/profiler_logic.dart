@@ -2,6 +2,7 @@ import 'profile_budget.dart';
 import 'profile_entry.dart';
 import 'profile_statistics.dart';
 import 'profiler.dart';
+import 'running_task.dart';
 
 /// Static access to one [Profiler] shared by the whole app.
 ///
@@ -24,6 +25,9 @@ class FlutterProfiler {
   /// See [Profiler.maxEntries].
   static int get maxEntries => instance.maxEntries;
 
+  /// See [Profiler.maxEntriesPerTask].
+  static int? get maxEntriesPerTask => instance.maxEntriesPerTask;
+
   /// See [Profiler.slowThreshold].
   static Duration get slowThreshold => instance.slowThreshold;
 
@@ -32,6 +36,9 @@ class FlutterProfiler {
 
   /// See [Profiler.activeCount].
   static int get activeCount => instance.activeCount;
+
+  /// See [Profiler.running].
+  static List<RunningTask> get running => instance.running;
 
   /// See [Profiler.entries].
   static List<ProfileEntry> get entries => instance.entries;
@@ -43,12 +50,14 @@ class FlutterProfiler {
   static void configure({
     bool? enabled,
     int? maxEntries,
+    int? maxEntriesPerTask,
     Duration? slowThreshold,
     Map<String, Duration>? slowThresholds,
   }) =>
       instance.configure(
         enabled: enabled,
         maxEntries: maxEntries,
+        maxEntriesPerTask: maxEntriesPerTask,
         slowThreshold: slowThreshold,
         slowThresholds: slowThresholds,
       );
@@ -91,6 +100,9 @@ class FlutterProfiler {
 
   /// See [Profiler.isSlow].
   static bool isSlow(String key) => instance.isSlow(key);
+
+  /// See [Profiler.slowCountFor].
+  static int slowCountFor(String key) => instance.slowCountFor(key);
 
   /// See [Profiler.checkBudgets].
   static List<BudgetViolation> checkBudgets(

@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'profile_budget.dart';
 import 'profile_entry.dart';
 import 'profile_statistics.dart';
+import 'running_task.dart';
 
 /// Receives every completed measurement, for example to forward it to a log.
 ///
@@ -30,12 +31,14 @@ class Profiler {
   Profiler({
     bool enabled = !kReleaseMode,
     int maxEntries = 1000,
+    int? maxEntriesPerTask,
     Duration slowThreshold = const Duration(milliseconds: 16),
     Map<String, Duration> slowThresholds = const {},
   }) {
     configure(
       enabled: enabled,
       maxEntries: maxEntries,
+      maxEntriesPerTask: maxEntriesPerTask,
       slowThreshold: slowThreshold,
       slowThresholds: slowThresholds,
     );
@@ -43,7 +46,7 @@ class Profiler {
 
   final _manual = <String, ProfileMeasurement>{};
   final _active = <ProfileMeasurement>{};
-  final _entries = Queue<ProfileEntry>();
+  final _history = LinkedList<_Retained>();
   final _tasks = <String, _TaskHistory>{};
   final _asyncTraceWarnings = <String>{};
   final _sinks = <ProfilerSink>[];
@@ -53,6 +56,7 @@ class Profiler {
   bool _disposed = false;
   int _lastId = 0;
   int _maxEntries = 1000;
+  int? _maxEntriesPerTask;
   Duration _slowThreshold = const Duration(milliseconds: 16);
   Map<String, Duration> _slowThresholds = const {};
 
@@ -67,6 +71,11 @@ class Profiler {
   /// The maximum number of retained completed measurements.
   int get maxEntries => _maxEntries;
 
+  /// The maximum number of retained measurements of one task, or `null`.
+  ///
+  /// Without this limit, frequent tasks can push rare ones out of the history.
+  int? get maxEntriesPerTask => _maxEntriesPerTask;
+
   /// The default threshold used by [isSlow] for tasks without their own.
   Duration get slowThreshold => _slowThreshold;
 
@@ -79,11 +88,27 @@ class Profiler {
   /// The number of measurements awaiting completion in this isolate.
   int get activeCount => _active.length;
 
+  /// A snapshot of the measurements awaiting completion, longest first.
+  List<RunningTask> get running => List.unmodifiable([
+        for (final measurement in _active)
+          RunningTask(
+            key: measurement.key,
+            elapsed: measurement._watch.elapsed,
+            id: measurement._id!,
+            parentId: measurement._parentId,
+            tags: Map.unmodifiable(measurement._tags),
+          ),
+      ]);
+
   /// Changes settings and keeps the history and running measurements.
   ///
-  /// Lowering [maxEntries] removes the oldest entries. Turning recording off
+  /// Lowering a limit removes the oldest entries. Turning recording off
   /// affects new measurements; running ones are still recorded when they stop.
   /// Call [clear] to discard history.
+  ///
+  /// [maxEntriesPerTask] keeps frequent tasks from pushing rare ones out of the
+  /// history. [maxEntries] still limits all tasks together, so pass at least
+  /// that value to lift the limit per task again.
   ///
   /// [slowThresholds] sets thresholds for individual task names and replaces
   /// all previous ones; other tasks use [slowThreshold].
@@ -93,11 +118,16 @@ class Profiler {
   void configure({
     bool? enabled,
     int? maxEntries,
+    int? maxEntriesPerTask,
     Duration? slowThreshold,
     Map<String, Duration>? slowThresholds,
   }) {
     if (maxEntries != null && maxEntries <= 0) {
       throw ArgumentError.value(maxEntries, 'maxEntries', 'Must be positive');
+    }
+    if (maxEntriesPerTask != null && maxEntriesPerTask <= 0) {
+      throw ArgumentError.value(
+          maxEntriesPerTask, 'maxEntriesPerTask', 'Must be positive');
     }
     if (slowThreshold != null && slowThreshold.isNegative) {
       throw ArgumentError.value(slowThreshold, 'slowThreshold');
@@ -110,11 +140,13 @@ class Profiler {
     });
     _enabled = enabled ?? _enabled;
     _maxEntries = maxEntries ?? _maxEntries;
+    _maxEntriesPerTask = maxEntriesPerTask ?? _maxEntriesPerTask;
     _slowThreshold = slowThreshold ?? _slowThreshold;
     if (slowThresholds != null) {
       _slowThresholds = Map.unmodifiable(slowThresholds);
     }
-    _removeExcessEntries();
+    _tasks.values.forEach(_limitTask);
+    _limitHistory();
     _notifyChanges();
   }
 
@@ -210,11 +242,13 @@ class Profiler {
   }
 
   /// An immutable snapshot of completed measurements in completion order.
-  List<ProfileEntry> get entries => List.unmodifiable(_entries);
+  List<ProfileEntry> get entries => List.unmodifiable(_retained);
+
+  Iterable<ProfileEntry> get _retained => _history.map((item) => item.entry);
 
   /// An immutable legacy timeline snapshot, including immutable maps.
   List<Map<String, dynamic>> getTimeline() => List.unmodifiable(
-        _entries
+        _retained
             .map((entry) => Map<String, dynamic>.unmodifiable(entry.toJson())),
       );
 
@@ -242,6 +276,10 @@ class Profiler {
     return task != null && task.latest.elapsed > thresholdFor(key);
   }
 
+  /// The number of retained samples that strictly exceed [thresholdFor] [key].
+  int slowCountFor(String key) =>
+      _tasks[key]?.countAbove(thresholdFor(key)) ?? 0;
+
   /// Compares the retained history with [budgets] by task name.
   ///
   /// Returns one violation per exceeded limit, and none if all are met. A task
@@ -256,6 +294,7 @@ class Profiler {
         'schema_version': 3,
         'export_date': DateTime.now().toUtc().toIso8601String(),
         'max_entries': _maxEntries,
+        if (_maxEntriesPerTask case final limit?) 'max_entries_per_task': limit,
         'slow_threshold_us': _slowThreshold.inMicroseconds,
         'slow_thresholds_us': {
           for (final item in _slowThresholds.entries)
@@ -266,7 +305,7 @@ class Profiler {
           for (final item in getStatistics().entries)
             item.key: item.value.toJson(),
         },
-        'raw_timeline': _entries.map((entry) => entry.toJson()).toList(),
+        'raw_timeline': _retained.map((entry) => entry.toJson()).toList(),
       });
 
   /// Exports the retained timeline as CSV with a header row.
@@ -275,7 +314,7 @@ class Profiler {
   String exportCsv() {
     final buffer =
         StringBuffer('key,duration_us,timestamp,failed,id,parent_id,tags\n');
-    for (final entry in _entries) {
+    for (final entry in _retained) {
       buffer
         ..write(_escapeCsv(entry.key))
         ..write(',${entry.elapsed.inMicroseconds},')
@@ -294,7 +333,7 @@ class Profiler {
     }
     _active.clear();
     _manual.clear();
-    _entries.clear();
+    _history.clear();
     _tasks.clear();
     _asyncTraceWarnings.clear();
     _notifyChanges();
@@ -346,11 +385,19 @@ class Profiler {
     }
   }
 
-  void _removeExcessEntries() {
-    while (_entries.length > _maxEntries) {
-      final key = _entries.removeFirst().key;
+  void _limitTask(_TaskHistory task) {
+    final limit = _maxEntriesPerTask;
+    while (limit != null && task.length > limit) {
+      task.removeOldest();
+    }
+  }
+
+  void _limitHistory() {
+    while (_history.length > _maxEntries) {
+      // The oldest entry of all is also the oldest one of its task.
+      final key = _history.first.entry.key;
       final task = _tasks[key]!..removeOldest();
-      if (task.isEmpty) _tasks.remove(key);
+      if (task.length == 0) _tasks.remove(key);
     }
   }
 
@@ -371,12 +418,22 @@ class Profiler {
       parentId: measurement._parentId,
       tags: Map.unmodifiable(measurement._tags),
     );
-    _entries.add(entry);
-    _tasks.putIfAbsent(entry.key, () => _TaskHistory(entry.key)).add(entry);
-    _removeExcessEntries();
+    final retained = _Retained(entry);
+    _history.add(retained);
+    final task = _tasks.putIfAbsent(entry.key, () => _TaskHistory(entry.key))
+      ..add(retained);
+    _limitTask(task);
+    _limitHistory();
     _notifyChanges();
     _notifySinks(entry);
   }
+}
+
+/// A history item that can be removed from the middle at constant cost.
+final class _Retained extends LinkedListEntry<_Retained> {
+  _Retained(this.entry);
+
+  final ProfileEntry entry;
 }
 
 /// The retained measurements of one task with lazily calculated statistics.
@@ -384,24 +441,40 @@ class _TaskHistory {
   _TaskHistory(this._key);
 
   final String _key;
-  final _entries = Queue<ProfileEntry>();
+  final _items = Queue<_Retained>();
   ProfileStatistics? _statistics;
+  (Duration, int)? _slow;
 
-  bool get isEmpty => _entries.isEmpty;
+  int get length => _items.length;
 
-  ProfileEntry get latest => _entries.last;
+  ProfileEntry get latest => _items.last.entry;
 
-  ProfileStatistics get statistics =>
-      _statistics ??= _calculateStatistics(_key, _entries);
+  ProfileStatistics get statistics => _statistics ??=
+      _calculateStatistics(_key, _items.map((item) => item.entry));
 
-  void add(ProfileEntry entry) {
-    _entries.add(entry);
-    _statistics = null;
+  int countAbove(Duration threshold) {
+    if (_slow case (final previous, final count) when previous == threshold) {
+      return count;
+    }
+    final count = _items.where((item) => item.entry.elapsed > threshold).length;
+    _slow = (threshold, count);
+    return count;
   }
 
+  void add(_Retained item) {
+    _items.add(item);
+    _discardResults();
+  }
+
+  /// Removes the oldest measurement here and from the whole history.
   void removeOldest() {
-    _entries.removeFirst();
+    _items.removeFirst().unlink();
+    _discardResults();
+  }
+
+  void _discardResults() {
     _statistics = null;
+    _slow = null;
   }
 }
 

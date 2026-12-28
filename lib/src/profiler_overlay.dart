@@ -11,6 +11,7 @@ import 'profile_statistics.dart';
 import 'profiler.dart';
 import 'profiler_labels.dart';
 import 'profiler_logic.dart';
+import 'search_field.dart';
 import 'task_details.dart';
 
 const _panelColor = Color(0xF2222222);
@@ -19,6 +20,15 @@ const _slowColor = Color(0xFFFFAB40);
 
 /// The shortest time between two panel updates caused by new measurements.
 const _updateInterval = Duration(milliseconds: 100);
+
+/// Shorter running tasks are hidden, because they would only flicker.
+const _minRunningTime = Duration(seconds: 1);
+
+/// The most names of running tasks shown.
+const _maxRunning = 5;
+
+/// The number of tasks from which they can be filtered by name.
+const _minTasksForSearch = 6;
 
 /// The order of tasks in the profiler panel.
 enum ProfilerSort {
@@ -94,9 +104,19 @@ class _ProfilerOverlayState extends State<ProfilerOverlay> {
   late ProfilerSort _sort = widget.initialSort;
   late StreamSubscription<void> _subscription;
   Timer? _updateTimer;
+
+  /// Shows tasks that keep running, since only finished ones cause updates.
+  Timer? _runningTimer;
   bool _updatePending = false;
   bool _exporting = false;
   String? _feedback;
+
+  final _search = TextEditingController();
+  final _searchFocus = FocusNode(debugLabel: 'Profiler filter');
+  bool _onlyProblems = false;
+
+  /// Reused like the rows, because text fields are expensive to rebuild.
+  late SearchField _searchField = _createSearchField();
 
   /// The task whose latest runs are shown.
   String? _openTask;
@@ -110,11 +130,18 @@ class _ProfilerOverlayState extends State<ProfilerOverlay> {
   void initState() {
     super.initState();
     _subscription = _profiler.changes.listen((_) => _scheduleUpdate());
+    _search.addListener(_rebuild);
+    _searchFocus.addListener(_rebuild);
+    _watchRunningTasks();
   }
 
   @override
   void didUpdateWidget(ProfilerOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _watchRunningTasks();
+    if (oldWidget.labels.search != widget.labels.search) {
+      _searchField = _createSearchField();
+    }
     if (oldWidget.profiler == widget.profiler) return;
     unawaited(_subscription.cancel());
     _subscription = _profiler.changes.listen((_) => _scheduleUpdate());
@@ -124,8 +151,46 @@ class _ProfilerOverlayState extends State<ProfilerOverlay> {
   void dispose() {
     unawaited(_subscription.cancel());
     _updateTimer?.cancel();
+    _runningTimer?.cancel();
+    _search.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
+
+  SearchField _createSearchField() => SearchField(
+        controller: _search,
+        focusNode: _searchFocus,
+        label: widget.labels.search,
+      );
+
+  void _rebuild() => setState(() {});
+
+  /// Checks for long-running tasks only while the panel can show them.
+  void _watchRunningTasks() {
+    if (!widget.enabled || !_expanded) {
+      _runningTimer?.cancel();
+      _runningTimer = null;
+      return;
+    }
+    _runningTimer ??= Timer.periodic(const Duration(seconds: 1), (_) {
+      if (_profiler.activeCount > 0 && _longRunning().isNotEmpty) _rebuild();
+    });
+  }
+
+  /// The longest time and the number of running tasks for each name.
+  Map<String, (Duration, int)> _longRunning() {
+    final tasks = <String, (Duration, int)>{};
+    for (final task in _profiler.running) {
+      if (task.elapsed < _minRunningTime || !_matchesSearch(task.key)) continue;
+      // Running tasks are ordered by start, so the first one is the longest.
+      final (elapsed, count) = tasks[task.key] ?? (task.elapsed, 0);
+      tasks[task.key] = (elapsed, count + 1);
+    }
+    return tasks;
+  }
+
+  bool _matchesSearch(String key) =>
+      key.toLowerCase().contains(_search.text.trim().toLowerCase());
 
   /// Updates at once, then at most once per [_updateInterval].
   void _scheduleUpdate() {
@@ -184,13 +249,17 @@ class _ProfilerOverlayState extends State<ProfilerOverlay> {
   }
 
   Widget _buildStack(BuildContext context, PanelFocusState focus) {
+    // Only the filter needs room for the keyboard; typing in the application
+    // must not move the panel.
+    final keyboard =
+        _searchFocus.hasFocus ? MediaQuery.viewInsetsOf(context).bottom : 0.0;
     return Stack(
       fit: StackFit.passthrough,
       children: [
         widget.child,
         Positioned.fill(
           child: SafeArea(
-            minimum: const EdgeInsets.all(8),
+            minimum: EdgeInsets.fromLTRB(8, 8, 8, 8 + keyboard),
             child: LayoutBuilder(builder: (context, constraints) {
               return Align(
                 alignment: widget.alignment,
@@ -245,6 +314,7 @@ class _ProfilerOverlayState extends State<ProfilerOverlay> {
   Widget _buildTask(ProfileStatistics task) {
     final labels = widget.labels;
     final slow = _profiler.isSlow(task.key);
+    final slowCount = _profiler.slowCountFor(task.key);
     final open = _openTask == task.key;
     final text = [
       '${task.key}: ${formatMilliseconds(task.average)} (x${task.count})',
@@ -252,7 +322,7 @@ class _ProfilerOverlayState extends State<ProfilerOverlay> {
       if (_sort == ProfilerSort.total)
         '${labels.total} ${formatMilliseconds(task.total)}',
       '${labels.failures} ${task.failures}',
-      if (slow) labels.slow,
+      if (slowCount > 0) '${labels.slow} $slowCount',
     ].join(' · ');
     var row = _rows[task.key];
     if (row == null ||
@@ -287,10 +357,85 @@ class _ProfilerOverlayState extends State<ProfilerOverlay> {
     );
   }
 
+  Widget _buildRunning(Map<String, (Duration, int)> tasks) {
+    final labels = widget.labels;
+    final hidden = tasks.length - _maxRunning;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(labels.running, style: const TextStyle(fontSize: 12)),
+          for (final MapEntry(:key, value: (elapsed, count))
+              in tasks.entries.take(_maxRunning))
+            Text(
+                '$key: ${elapsed.inSeconds} s${count > 1 ? ' (x$count)' : ''}'),
+          if (hidden > 0) Text('+ $hidden ${labels.more}'),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildChoices() {
+    final labels = widget.labels;
+    final sort = switch (_sort) {
+      ProfilerSort.recorded => labels.sortRecorded,
+      ProfilerSort.p95 => labels.sortP95,
+      ProfilerSort.total => labels.sortTotal,
+    };
+    final show = _onlyProblems ? labels.showProblems : labels.showAll;
+    return Row(children: [
+      Expanded(
+        child: _PanelButton(
+          onPressed: () => setState(() => _sort = ProfilerSort
+              .values[(_sort.index + 1) % ProfilerSort.values.length]),
+          child: Text('${labels.sort}: $sort', textAlign: TextAlign.center),
+        ),
+      ),
+      Expanded(
+        child: _PanelButton(
+          onPressed: () => setState(() => _onlyProblems = !_onlyProblems),
+          child: Text('${labels.show}: $show', textAlign: TextAlign.center),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _buildSearch() => Padding(
+        // Keeps the text input alive while tasks around the field change.
+        key: const ValueKey(#search),
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(children: [
+          Expanded(
+            child: _searchField,
+          ),
+          if (_search.text.isNotEmpty)
+            _PanelButton(
+              onPressed: _search.clear,
+              tooltip: widget.labels.clearSearch,
+              child: const CustomPaint(
+                size: Size(10, 10),
+                painter: _CrossPainter(),
+              ),
+            ),
+        ]),
+      );
+
   Widget _buildPanel() {
     final labels = widget.labels;
     // A collapsed panel must not cost anything, so skip the statistics.
-    final tasks = _expanded ? _sortedStatistics() : const <ProfileStatistics>[];
+    final allTasks =
+        _expanded ? _sortedStatistics() : const <ProfileStatistics>[];
+    final tasks = [
+      for (final task in allTasks)
+        if (_matchesSearch(task.key) &&
+            (!_onlyProblems ||
+                task.failures > 0 ||
+                _profiler.slowCountFor(task.key) > 0))
+          task,
+    ];
+    final running =
+        _expanded ? _longRunning() : const <String, (Duration, int)>{};
     if (_rows.length > tasks.length) {
       final keys = {for (final task in tasks) task.key};
       _rows.removeWhere((key, _) => !keys.contains(key));
@@ -307,7 +452,10 @@ class _ProfilerOverlayState extends State<ProfilerOverlay> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _PanelButton(
-            onPressed: () => setState(() => _expanded = !_expanded),
+            onPressed: () => setState(() {
+              _expanded = !_expanded;
+              _watchRunningTasks();
+            }),
             tooltip: _expanded ? labels.collapse : labels.expand,
             child: Row(children: [
               Expanded(child: Text(labels.title)),
@@ -327,19 +475,17 @@ class _ProfilerOverlayState extends State<ProfilerOverlay> {
             ),
             if (!_profiler.enabled)
               Text(labels.recordingDisabled)
-            else if (tasks.isEmpty)
+            else if (allTasks.isEmpty)
               Text(labels.empty),
-            if (tasks.length > 1)
-              _PanelButton(
-                onPressed: () => setState(() => _sort = ProfilerSort
-                    .values[(_sort.index + 1) % ProfilerSort.values.length]),
-                child: Text('${labels.sort}: ${switch (_sort) {
-                  ProfilerSort.recorded => labels.sortRecorded,
-                  ProfilerSort.p95 => labels.sortP95,
-                  ProfilerSort.total => labels.sortTotal,
-                }}'),
-              ),
+            if (running.isNotEmpty) _buildRunning(running),
+            if (allTasks.length > 1 || _onlyProblems) _buildChoices(),
+            // Keep the field while it is in use, even if tasks disappear.
+            if (allTasks.length >= _minTasksForSearch ||
+                _search.text.isNotEmpty ||
+                _searchFocus.hasFocus)
+              _buildSearch(),
             for (final task in tasks) _buildTask(task),
+            if (tasks.isEmpty && allTasks.isNotEmpty) Text(labels.noMatches),
             const SizedBox(height: 8),
             Text(
               labels.note,
@@ -517,6 +663,24 @@ class _PanelButtonState extends State<_PanelButton> {
       ),
     );
   }
+}
+
+class _CrossPainter extends CustomPainter {
+  const _CrossPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = _textColor
+      ..strokeWidth = 2;
+    canvas
+      ..drawLine(Offset.zero, size.bottomRight(Offset.zero), paint)
+      ..drawLine(
+          size.topRight(Offset.zero), size.bottomLeft(Offset.zero), paint);
+  }
+
+  @override
+  bool shouldRepaint(_CrossPainter oldDelegate) => false;
 }
 
 class _ChevronPainter extends CustomPainter {
