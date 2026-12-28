@@ -3,6 +3,9 @@ include: package:flutter_lints/flutter.yaml
 analyzer:
   exclude:
     - build/**
+    - extension/**
+    # Has its own dependencies and options.
+    - devtools_extension/**
   language:
     strict-casts: true
     strict-inference: true

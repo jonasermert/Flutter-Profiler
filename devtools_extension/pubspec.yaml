@@ -1,0 +1,26 @@
+name: flutter_profiler_devtools_extension
+description: The DevTools extension of flutter_profiler.
+publish_to: none
+version: 1.0.0
+
+environment:
+  sdk: ^3.11.0
+  flutter: '>=3.41.0'
+
+dependencies:
+  devtools_app_shared: ^0.6.0
+  devtools_extensions: ^0.6.0
+  flutter:
+    sdk: flutter
+  flutter_profiler:
+    path: ..
+  material_ui: ^1.4.0
+  vm_service: '>=13.0.0 <16.0.0'
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
