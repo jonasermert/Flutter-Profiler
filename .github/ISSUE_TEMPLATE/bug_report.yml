@@ -1,0 +1,44 @@
+name: Bug report
+description: Something does not work as described
+labels: [bug]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happens?
+      description: Also say what you expected. Include the error message if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Short example
+      description: Code that shows the problem. Remove private data, also from task names and tags.
+      render: dart
+    validations:
+      required: true
+  - type: input
+    id: package
+    attributes:
+      label: Version of flutter_profiler
+      placeholder: 2.1.1
+    validations:
+      required: true
+  - type: input
+    id: flutter
+    attributes:
+      label: Version of Flutter
+      description: First line of `flutter --version`
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platforms
+      multiple: true
+      options: [Android, iOS, Web, Windows, macOS, Linux]
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Build mode
+      options: [Debug, Profile, Release]
