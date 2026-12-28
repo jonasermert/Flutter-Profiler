@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.0.0
+
+**Breaking changes**
+
+- `FlutterProfiler.configure` keeps the history and running measurements. Call `FlutterProfiler.clear()` as well if you relied on the reset. Lowering `maxEntries` removes the oldest entries.
+- CSV exports have three more columns at the end: `id`, `parent_id` and `tags`.
+
+**New**
+
+- Add `Profiler` for separate instances with their own settings and history. `FlutterProfiler` forwards to the shared `FlutterProfiler.instance`. `ProfilerOverlay` and `Future.profiled` accept a `profiler`.
+- Add `begin`, `trace` and `traceFuture` to `ProfileMeasurement` to measure parts of a task. Entries have an `id` and a `parentId`, and Dart DevTools receives the same nesting.
+- Add `tags` to measurements, entries, exports and the DevTools timeline.
+- Add `addSink` and `removeSink` to forward completed measurements.
+- Add `ProfileBudget` and `checkBudgets` to check durations and failures in tests.
+
+JSON exports contain the additional fields `id`, `parent_id` and `tags`; the schema version stays 3.
+
 ## 1.3.0
 
 The panel is now in English by default. Pass `labels: ProfilerLabels.german()` to keep the German texts, or `ProfilerLabels(...)` to change individual ones.
