@@ -539,7 +539,7 @@ All diagrams are also available [as text](doc/diagrams/README.md).
 
 ## Development and tests
 
-Run these commands from the repository root:
+The [contribution guide](CONTRIBUTING.md) explains how to report a problem or propose a change. Run these commands from the repository root:
 
 ```sh
 flutter pub get
