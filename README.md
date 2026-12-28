@@ -25,6 +25,8 @@ It has no dependencies besides Flutter and runs on Android, iOS, web, Windows, m
    - [Parallel tasks](#parallel-tasks)
    - [Manual measurements](#manual-measurements)
    - [Parts of a task](#parts-of-a-task)
+   - [Background isolates](#background-isolates)
+   - [Opening pages](#opening-pages)
    - [Tags](#tags)
    - [Configuration](#configuration)
    - [Separate profilers](#separate-profilers)
@@ -37,6 +39,7 @@ It has no dependencies besides Flutter and runs on Android, iOS, web, Windows, m
      - [Send exports elsewhere](#send-exports-elsewhere)
    - [Statistics](#statistics)
    - [JSON and CSV export](#json-and-csv-export)
+   - [Compare two exports](#compare-two-exports)
    - [Forward measurements](#forward-measurements)
    - [Budgets in tests](#budgets-in-tests)
 
@@ -162,6 +165,8 @@ A release build hides the panel. To build the demo with a visible panel, run `fl
 | A `Future` you already have | [`future.profiled`](#synchronous-and-asynchronous-work) | recorded automatically |
 | Work that starts and ends in different places | [`begin`](#manual-measurements) | you pass `failed: true` |
 | Parts of a larger task | [the handle from `begin`](#parts-of-a-task) | as above |
+| Work in a background isolate | [`traceCompute`](#background-isolates) | recorded automatically |
+| How long pages take to open | [`ProfilerNavigatorObserver`](#opening-pages) | not applicable |
 | Existing code with named tasks | [`start` and `stop`](#manual-measurements) | not recorded |
 
 ### Synchronous and asynchronous work
@@ -242,6 +247,48 @@ try {
 
 Parts can be nested further with `checkout.begin`. Dart DevTools receives the same nesting while the parent is running.
 
+### Background isolates
+
+Every isolate has its own memory, so tasks measured there do not reach your app by themselves. `traceCompute` works like Flutter's `compute` and brings them back as parts.
+
+```dart
+final products = await FlutterProfiler.traceCompute(
+  'Import products',
+  parseProducts,
+  response,
+);
+```
+
+If `parseProducts` measures its steps with `FlutterProfiler.trace`, they appear below `Import products`. The function, its argument and its result must be sendable to another isolate, as for `compute`. If the function fails, you get its error, but not the parts measured until then. On the web there are no isolates. The function then runs in place, and its steps are recorded without a parent.
+
+For isolates you manage yourself, send `FlutterProfiler.entries` through your port and pass them to `addEntries` in the app. Pass each entry only once.
+
+### Opening pages
+
+```dart
+MaterialApp(
+  navigatorObservers: [ProfilerNavigatorObserver()],
+  builder: (context, child) => ProfilerOverlay(child: child!),
+  home: const HomePage(),
+);
+```
+
+Each opened page appears as a task such as `Open /settings`. The time runs from the navigation until the first frame of the page is built and painted. The transition and data that loads later are not included.
+
+Dialogs and menus are skipped. Pages without a route name share the task `Open unnamed page`. If your route names contain IDs or personal data, choose the task names yourself:
+
+```dart
+ProfilerNavigatorObserver(
+  nameOf: (route) => switch (route.settings.name) {
+    final name? when name.startsWith('/user/') => 'Open user',
+    final name? => 'Open $name',
+    null => null, // Skips the page.
+  },
+);
+```
+
+Every navigator needs its own observer. Routers such as `go_router` accept it in their `observers`.
+
 ### Tags
 
 Tags add details to a single measurement. They appear in `entries`, in exports and in Dart DevTools, but do not split the statistics.
@@ -252,7 +299,7 @@ await loadUser();
 request.stop(tags: {'status': '200'});
 ```
 
-`trace`, `traceFuture`, `start` and `profiled` accept `tags` too. Do not put personal data into tags or task names, because both end up in exports.
+`trace`, `traceFuture`, `traceCompute`, `start` and `profiled` accept `tags` too. Do not put personal data into tags or task names, because both end up in exports.
 
 ### Configuration
 
@@ -448,6 +495,27 @@ Use `duration_us` for analysis and let parsers ignore unknown fields.
 
 </details>
 
+### Compare two exports
+
+Load an earlier JSON export to see what a change in your code achieved.
+
+```dart
+final before = Profiler.fromTimelineJson(savedJson);
+
+for (final change in FlutterProfiler.compareWith(before)) {
+  debugPrint('$change');
+}
+```
+
+```text
+Load image: p50 40.100ms → 52.300ms (+30%) · p95 61.000ms → 70.200ms (+15%) · x40 → x40
+Load user: p50 120.400ms → 80.200ms (-33%) · p95 180.000ms → 95.100ms (-47%) · x20 → x20
+```
+
+Tasks that became slower come first. New tasks and tasks that no longer run follow at the end. Compare runs from the same device and build mode, with a similar number of measurements.
+
+The loaded profiler contains the settings and the history of the export but does not record. You can also check [budgets](#budgets-in-tests) with it or show it in a `ProfilerOverlay`. Content that is not an export throws a `FormatException`.
+
 ### Forward measurements
 
 A sink receives every completed measurement, for example to write it to your log.
@@ -499,6 +567,8 @@ A failed test names the task and the value, such as `Load user: p95 250.000ms ex
 | [`ProfileEntry`](lib/src/profile_entry.dart) | One completed measurement |
 | [`ProfileStatistics`](lib/src/profile_statistics.dart) | Summary of one task |
 | [`ProfileBudget`](lib/src/profile_budget.dart) | Limits for one task |
+| [`ProfileChange`](lib/src/profile_change.dart) | Difference between two histories for one task |
+| [`ProfilerNavigatorObserver`](lib/src/profiler_navigator_observer.dart) | Measures how long pages take to open |
 | [`profileLogSink`](lib/src/profile_log_sink.dart) | Writes measurements to a log |
 | [`ProfilerOverlay`](lib/src/profiler_overlay.dart) | Live panel with export and reset |
 | [`ProfilerLabels`](lib/src/profiler_labels.dart) | Texts of the panel |
@@ -518,7 +588,7 @@ All diagrams are also available [as text](doc/diagrams/README.md).
 
 ## Known limits
 
-- The history exists only in memory and separately for each isolate.
+- The history exists only in memory and separately for each isolate. [`traceCompute` and `addEntries`](#background-isolates) bring measurements together.
 - The panel groups tasks by name and shows tags and parts only for the last three runs. Exports contain all of them.
 - The number of running measurements is not limited. Stop every handle you begin.
 - The panel can cover controls of your app. [Move it or start it collapsed](#position-order-and-labels).
@@ -563,6 +633,9 @@ flutter test --coverage
 | [Instances and new features](test/profiler_instance_test.dart) | Separate profilers, nesting, tags, sinks, budgets |
 | [Limit per task and running tasks](test/profiler_history_test.dart) | Rare tasks stay in the history, slow runs, snapshots of running tasks |
 | [Filters](test/profiler_filter_test.dart) | Name, slow or failed runs, keyboard, screen readers, long-running tasks |
+| [Compare exports](test/profiler_compare_test.dart) | Restored history, early and invalid exports, order and text of changes |
+| [Isolates](test/profiler_isolate_test.dart) | Nesting, errors, discarded results, new IDs, limits |
+| [Opening pages](test/profiler_navigator_test.dart) | Pushed and replaced pages, dialogs, own names |
 | [Export](test/flutter_profiler_test.dart) | CSV quoting |
 | [Recent runs and log sink](test/profiler_details_test.dart) | Tags, nesting, limits, keyboard, screen readers, log lines |
 | [Overlay](test/profiler_overlay_test.dart) | Updates, keyboard, screen readers, JSON export, reset, small screens and large text |
@@ -588,7 +661,8 @@ Code written for 1.0.0 and 1.1.0 continues to work, apart from the changes above
 
 Possible next steps, without a fixed date:
 
-- A filter for tasks and tags in the panel
+- A filter for tags in the panel
+- An extension for Dart DevTools with a timeline
 
 Sinks for specific services stay out of the package, because each would add a dependency. Frame, GPU and memory profiling stay out of scope.
 
