@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import 'panel_focus.dart';
 import 'profile_statistics.dart';
+import 'profiler.dart';
 import 'profiler_labels.dart';
 import 'profiler_logic.dart';
 
@@ -39,6 +40,7 @@ class ProfilerOverlay extends StatefulWidget {
   const ProfilerOverlay({
     super.key,
     required this.child,
+    this.profiler,
     this.enabled = !kReleaseMode,
     this.onExport,
     this.onExportCsv,
@@ -50,6 +52,9 @@ class ProfilerOverlay extends StatefulWidget {
 
   /// The application content beneath the panel.
   final Widget child;
+
+  /// The profiler to show, or [FlutterProfiler.instance] by default.
+  final Profiler? profiler;
 
   /// Whether the panel is visible, independently of profiler recording.
   final bool enabled;
@@ -84,16 +89,26 @@ class ProfilerOverlay extends StatefulWidget {
 class _ProfilerOverlayState extends State<ProfilerOverlay> {
   late bool _expanded = widget.initiallyExpanded;
   late ProfilerSort _sort = widget.initialSort;
-  late final StreamSubscription<void> _subscription;
+  late StreamSubscription<void> _subscription;
   Timer? _updateTimer;
   bool _updatePending = false;
   bool _exporting = false;
   String? _feedback;
 
+  Profiler get _profiler => widget.profiler ?? FlutterProfiler.instance;
+
   @override
   void initState() {
     super.initState();
-    _subscription = FlutterProfiler.changes.listen((_) => _scheduleUpdate());
+    _subscription = _profiler.changes.listen((_) => _scheduleUpdate());
+  }
+
+  @override
+  void didUpdateWidget(ProfilerOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.profiler == widget.profiler) return;
+    unawaited(_subscription.cancel());
+    _subscription = _profiler.changes.listen((_) => _scheduleUpdate());
   }
 
   @override
@@ -205,7 +220,7 @@ class _ProfilerOverlayState extends State<ProfilerOverlay> {
   }
 
   List<ProfileStatistics> _sortedStatistics() {
-    final statistics = FlutterProfiler.getStatistics().values.toList();
+    final statistics = _profiler.getStatistics().values.toList();
     // mergeSort is stable, so equal tasks keep their recorded order.
     switch (_sort) {
       case ProfilerSort.recorded:
@@ -220,7 +235,7 @@ class _ProfilerOverlayState extends State<ProfilerOverlay> {
 
   Widget _buildTask(ProfileStatistics task) {
     final labels = widget.labels;
-    final slow = FlutterProfiler.isSlow(task.key);
+    final slow = _profiler.isSlow(task.key);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Text(
@@ -271,7 +286,7 @@ class _ProfilerOverlayState extends State<ProfilerOverlay> {
                 child: ColoredBox(color: Color(0x62FFFFFF)),
               ),
             ),
-            if (!FlutterProfiler.enabled)
+            if (!_profiler.enabled)
               Text(labels.recordingDisabled)
             else if (tasks.isEmpty)
               Text(labels.empty),
@@ -303,7 +318,7 @@ class _ProfilerOverlayState extends State<ProfilerOverlay> {
                 Expanded(
                   child: _PanelButton(
                     onPressed: () => _export(
-                      FlutterProfiler.exportTimelineJson,
+                      _profiler.exportTimelineJson,
                       widget.onExport,
                     ),
                     filled: true,
@@ -314,7 +329,7 @@ class _ProfilerOverlayState extends State<ProfilerOverlay> {
                 Expanded(
                   child: _PanelButton(
                     onPressed: () => _export(
-                      FlutterProfiler.exportCsv,
+                      _profiler.exportCsv,
                       widget.onExportCsv,
                     ),
                     filled: true,
@@ -325,7 +340,7 @@ class _ProfilerOverlayState extends State<ProfilerOverlay> {
             const SizedBox(height: 4),
             _PanelButton(
               onPressed: () {
-                FlutterProfiler.clear();
+                _profiler.clear();
                 setState(() => _feedback = labels.resetDone);
               },
               child: Text(labels.reset, textAlign: TextAlign.center),

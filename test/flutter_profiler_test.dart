@@ -206,14 +206,15 @@ void main() {
 
       final csv = FlutterProfiler.exportCsv();
       final rows = csv.split('\n');
-      expect(rows.first, 'key,duration_us,timestamp,failed');
+      expect(rows.first, 'key,duration_us,timestamp,failed,id,parent_id,tags');
       expect(rows[1], startsWith('"task, ""quoted""",'));
-      expect(rows[1], endsWith(',false'));
+      expect(
+          rows[1], endsWith(',false,${FlutterProfiler.entries.single.id},,'));
       expect(rows, hasLength(3));
       expect(FlutterProfiler.exportCsv(), contains('duration_us'));
     });
 
-    test('should validate settings before discarding history', () {
+    test('should validate settings before applying them', () {
       FlutterProfiler.trace('task', () => null);
       expect(
           () => FlutterProfiler.configure(maxEntries: 0), throwsArgumentError);
