@@ -53,6 +53,12 @@ It has no dependencies besides Flutter and runs on Android, iOS, web, Windows, m
 
 </details>
 
+<a href="doc/videos/flutter-profiler-en.mp4"><img src="doc/videos/flutter-profiler-en.gif" width="640" alt="Video: Set up Flutter Profiler, find slow tasks and set budgets, 1 minute 42 seconds"></a>
+
+*Plays automatically · 1:42 · sample data. [Open with player controls and music](doc/videos/flutter-profiler-en.mp4), 2 MB.*
+
+The video adds the package, measures the checkout of a sample shop and finds its slow tasks in the panel. It also shows how to measure parts of a task and set budgets in tests.
+
 ![Example app with the profiler panel listing four tasks, two of them slow and one with a failure](doc/screenshots/overlay.png)
 
 *The [example app](example/flutter_profiler_example.dart) after one run. Tasks above their threshold are orange.*
