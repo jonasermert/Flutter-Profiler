@@ -1,3 +1,5 @@
+// package:material_ui is no option while Flutter 3.16 is supported.
+// ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_profiler/flutter_profiler.dart';
 
