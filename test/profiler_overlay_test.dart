@@ -1,3 +1,5 @@
+// package:material_ui is no option while Flutter 3.16 is supported.
+// ignore_for_file: deprecated_member_use
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -66,6 +68,44 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
       expect(find.text('JSON exportieren'), findsOneWidget);
+    });
+
+    testWidgets('should expose buttons to assistive technology',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(app());
+      for (final label in ['Profiler', 'JSON exportieren', 'Zurücksetzen']) {
+        expect(
+          tester.getSemantics(find.text(label)),
+          matchesSemantics(
+            label: label,
+            tooltip: label == 'Profiler' ? 'Profiler einklappen' : null,
+            isButton: true,
+            isFocusable: true,
+            hasEnabledState: true,
+            isEnabled: true,
+            hasTapAction: true,
+            hasFocusAction: true,
+          ),
+        );
+      }
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      semantics.dispose();
+    });
+
+    testWidgets('should not let taps on the panel reach the application',
+        (tester) async {
+      var taps = 0;
+      await tester.pumpWidget(MaterialApp(
+        home: ProfilerOverlay(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => taps++,
+          ),
+        ),
+      ));
+      await tester.tap(find.textContaining('Aufgabendauer'));
+      expect(taps, 0);
     });
 
     testWidgets('should explain disabled recording while showing the panel',
