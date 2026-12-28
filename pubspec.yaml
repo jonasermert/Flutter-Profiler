@@ -1,6 +1,6 @@
 name: flutter_profiler
-description: A lightweight task profiler for Flutter apps with a live overlay, percentiles and failure counts, and JSON and CSV export.
-version: 2.3.0
+description: A lightweight task profiler for Flutter apps with a live overlay, a DevTools extension with a timeline, percentiles, and JSON and CSV export.
+version: 3.0.0
 homepage: https://github.com/jonasermert/Flutter-Profiler
 repository: https://github.com/jonasermert/Flutter-Profiler
 topics:

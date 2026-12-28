@@ -29,6 +29,20 @@ flutter pub get
 
 The example app needs Flutter 3.22 or later, and `flutter pub get` includes it. To test the package with an older version, remove the `example` folder from a copy of the repository.
 
+## Change the DevTools extension
+
+Its source is in [`devtools_extension`](devtools_extension/), a separate app with its own dependencies. It needs Flutter 3.41 or later.
+
+```sh
+cd devtools_extension
+flutter analyze
+flutter test
+cd ..
+tool/build_devtools_extension.sh
+```
+
+The last command creates `extension/devtools/build`, which is part of the published package. Commit it together with your change. For a release, set the same version in `extension/devtools/config.yaml` as in `pubspec.yaml`.
+
 ## Before you open a pull request
 
 ```sh

@@ -37,6 +37,7 @@ It has no dependencies besides Flutter and runs on Android, iOS, web, Windows, m
      - [Recent runs](#recent-runs)
      - [Position, order and labels](#position-order-and-labels)
      - [Send exports elsewhere](#send-exports-elsewhere)
+   - [DevTools extension](#devtools-extension)
    - [Statistics](#statistics)
    - [JSON and CSV export](#json-and-csv-export)
    - [Compare two exports](#compare-two-exports)
@@ -406,6 +407,23 @@ ProfilerOverlay(
 
 If a callback returns a future, the panel waits for it before it reports success. Errors are shown in the panel and passed to `FlutterError`.
 
+## DevTools extension
+
+The package brings its own tab for Dart DevTools. It shows when tasks ran, which of them overlapped and which parts they consisted of.
+
+![DevTools with the flutter_profiler tab: a checkout on the timeline with its parts below it, a table with the statistics of all tasks and the details of the selected run](doc/screenshots/devtools.jpg)
+
+1. Run your app in debug or profile mode and open DevTools.
+2. Choose the **flutter_profiler** tab. With many tabs it is behind the arrows at the end of the bar.
+3. Select **Enable**. DevTools asks once per project and saves the answer in `devtools_options.yaml`.
+
+- Scroll to zoom, and drag to move. Select a task in the table to jump to its latest run.
+- Filter by name, or highlight only slow and failed runs.
+- **Pause** keeps the current results while the app continues to record.
+- **Clear** empties the history in the app and discards running measurements, like `FlutterProfiler.clear()`.
+
+You do not need to add code: the tab shows everything recorded with `FlutterProfiler`. [Separate profilers](#separate-profilers) do not appear. The extension does not become part of your app, and release builds do not offer the connection.
+
 ## Statistics
 
 ```dart
@@ -572,6 +590,7 @@ A failed test names the task and the value, such as `Load user: p95 250.000ms ex
 | [`profileLogSink`](lib/src/profile_log_sink.dart) | Writes measurements to a log |
 | [`ProfilerOverlay`](lib/src/profiler_overlay.dart) | Live panel with export and reset |
 | [`ProfilerLabels`](lib/src/profiler_labels.dart) | Texts of the panel |
+| [DevTools service](lib/src/devtools_service.dart) | Sends the shared history to the [extension](devtools_extension/) on request |
 
 **What happens during `traceFuture`**
 
@@ -591,6 +610,7 @@ All diagrams are also available [as text](doc/diagrams/README.md).
 - The history exists only in memory and separately for each isolate. [`traceCompute` and `addEntries`](#background-isolates) bring measurements together.
 - The panel groups tasks by name and shows tags and parts only for the last three runs. Exports contain all of them.
 - The number of running measurements is not limited. Stop every handle you begin.
+- The DevTools extension shows only the shared profiler and asks for changes once per second.
 - The panel can cover controls of your app. [Move it or start it collapsed](#position-order-and-labels).
 
 ## FAQ
@@ -599,7 +619,7 @@ All diagrams are also available [as text](doc/diagrams/README.md).
 
 **Does "slow" mean that a frame was dropped?** No. The 16 ms threshold is a hint that a task took long. Asynchronous work can take much longer without blocking a frame.
 
-**Do measurements appear in DevTools?** Yes. Each measurement also creates a `TimelineTask` with the same name.
+**Do measurements appear in DevTools?** Yes. The [extension](#devtools-extension) shows them in a tab of its own. Each measurement also creates a `TimelineTask` with the same name for the Performance tab.
 
 **Does it run in release builds?** Your callbacks still run, but nothing is recorded and the panel is hidden. If you turn recording on, consider that task names may end up in exports.
 
@@ -641,8 +661,14 @@ flutter test --coverage
 | [Overlay](test/profiler_overlay_test.dart) | Updates, keyboard, screen readers, JSON export, reset, small screens and large text |
 | [Overlay options](test/profiler_overlay_options_test.dart) | Position, order, labels, limited updates, asynchronous and CSV exports |
 | [App builder](test/profiler_overlay_builder_test.dart) | Use in `MaterialApp.builder` and `WidgetsApp.builder`, moving between app and panel with Tab |
+| [DevTools service](test/devtools_service_test.dart) | History only after changes, running tasks, restarts |
+| [DevTools extension](devtools_extension/test/) | Rows of the timeline, filters, sorting, pause, lost connections, narrow windows |
 
 ## Migration
+
+### From 2.x to 3.0.0
+
+Nothing to change. The new major version marks the DevTools extension. The download grows from about 0.1 MB to 4 MB, your app does not.
 
 ### From 1.x to 2.0.0
 
@@ -662,7 +688,6 @@ Code written for 1.0.0 and 1.1.0 continues to work, apart from the changes above
 Possible next steps, without a fixed date:
 
 - A filter for tags in the panel
-- An extension for Dart DevTools with a timeline
 
 Sinks for specific services stay out of the package, because each would add a dependency. Frame, GPU and memory profiling stay out of scope.
 
