@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.2.0
+
+- Add `maxEntriesPerTask`, so that frequent tasks no longer push rare ones out of the history. It is off by default.
+- Show tasks in the panel that have been running for at least one second. `running` returns all unfinished measurements.
+- Show how many retained runs of a task were slow, not only whether the latest one was. `slowCountFor` returns the number.
+- Filter the panel by task name, or show only tasks with slow or failed runs.
+- Panel text: a slow task now reads `Slow 3` instead of `Slow`. Adjust tests that look for the old text. With six or more tasks, the panel contains a second `Scrollable`.
+
 ## 2.1.1
 
 - Show the diagrams of the README as images. pub.dev displayed their source code before.
