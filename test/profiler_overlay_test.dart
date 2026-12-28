@@ -24,8 +24,7 @@ void main() {
     testWidgets('should update after measurements and reset history',
         (tester) async {
       await tester.pumpWidget(app());
-      expect(
-          find.text('Noch keine abgeschlossenen Messungen.'), findsOneWidget);
+      expect(find.text('No completed measurements yet.'), findsOneWidget);
       FlutterProfiler.trace('request', () => 1);
       expect(
         () =>
@@ -35,12 +34,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('request:'), findsOneWidget);
       expect(find.textContaining('p95'), findsOneWidget);
-      expect(find.textContaining('Fehler 1'), findsOneWidget);
-      await tester.tap(find.text('Zurücksetzen'));
+      expect(find.textContaining('Errors 1'), findsOneWidget);
+      await tester.tap(find.text('Reset'));
       await tester.pumpAndSettle();
       expect(FlutterProfiler.entries, isEmpty);
-      expect(
-          find.text('Noch keine abgeschlossenen Messungen.'), findsOneWidget);
+      expect(find.text('No completed measurements yet.'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       FlutterProfiler.trace('after-dispose', () => 1);
       await tester.pump();
@@ -52,10 +50,10 @@ void main() {
       await tester.pumpWidget(app());
       await tester.tap(find.text('Profiler'));
       await tester.pumpAndSettle();
-      expect(find.text('JSON exportieren'), findsNothing);
+      expect(find.text('Export JSON'), findsNothing);
       await tester.tap(find.text('Profiler'));
       await tester.pumpAndSettle();
-      expect(find.text('JSON exportieren'), findsOneWidget);
+      expect(find.text('Export JSON'), findsOneWidget);
     });
 
     testWidgets('should allow keyboard users to toggle the panel',
@@ -64,22 +62,22 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
-      expect(find.text('JSON exportieren'), findsNothing);
+      expect(find.text('Export JSON'), findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
-      expect(find.text('JSON exportieren'), findsOneWidget);
+      expect(find.text('Export JSON'), findsOneWidget);
     });
 
     testWidgets('should expose buttons to assistive technology',
         (tester) async {
       final semantics = tester.ensureSemantics();
       await tester.pumpWidget(app());
-      for (final label in ['Profiler', 'JSON exportieren', 'Zurücksetzen']) {
+      for (final label in ['Profiler', 'Export JSON', 'Reset']) {
         expect(
           tester.getSemantics(find.text(label)),
           matchesSemantics(
             label: label,
-            tooltip: label == 'Profiler' ? 'Profiler einklappen' : null,
+            tooltip: label == 'Profiler' ? 'Collapse profiler' : null,
             isButton: true,
             isFocusable: true,
             hasEnabledState: true,
@@ -104,7 +102,7 @@ void main() {
           ),
         ),
       ));
-      await tester.tap(find.textContaining('Aufgabendauer'));
+      await tester.tap(find.textContaining('Task durations'));
       expect(taps, 0);
     });
 
@@ -112,7 +110,7 @@ void main() {
         (tester) async {
       FlutterProfiler.configure(enabled: false);
       await tester.pumpWidget(app());
-      expect(find.text('Messungen sind deaktiviert.'), findsOneWidget);
+      expect(find.text('Recording is disabled.'), findsOneWidget);
     });
 
     testWidgets('should keep the application interactive outside the panel',
@@ -137,11 +135,11 @@ void main() {
       String? exported;
       FlutterProfiler.trace('export', () => 1);
       await tester.pumpWidget(app(onExport: (json) => exported = json));
-      await tester.tap(find.text('JSON exportieren'));
+      await tester.tap(find.text('Export JSON'));
       await tester.pumpAndSettle();
       expect((jsonDecode(exported!) as Map<String, dynamic>)['raw_timeline'],
           hasLength(1));
-      expect(find.text('JSON exportiert.'), findsOneWidget);
+      expect(find.text('Export finished.'), findsOneWidget);
     });
 
     testWidgets('should copy JSON to the clipboard by default', (tester) async {
@@ -159,10 +157,10 @@ void main() {
       addTearDown(() => tester.binding.defaultBinaryMessenger
           .setMockMethodCallHandler(SystemChannels.platform, null));
       await tester.pumpWidget(app());
-      await tester.tap(find.text('JSON exportieren'));
+      await tester.tap(find.text('Export JSON'));
       await tester.pumpAndSettle();
       expect(jsonDecode(copied!), isA<Map<String, dynamic>>());
-      expect(find.text('JSON in Zwischenablage kopiert.'), findsOneWidget);
+      expect(find.text('Copied to clipboard.'), findsOneWidget);
     });
 
     testWidgets('should show export failures and permit retry', (tester) async {
@@ -170,15 +168,14 @@ void main() {
       await tester.pumpWidget(app(onExport: (_) {
         if (failExport) throw StateError('Export unavailable');
       }));
-      await tester.tap(find.text('JSON exportieren'));
+      await tester.tap(find.text('Export JSON'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isA<StateError>());
-      expect(find.text('Export fehlgeschlagen. Erneut versuchen.'),
-          findsOneWidget);
+      expect(find.text('Export failed. Try again.'), findsOneWidget);
       failExport = false;
-      await tester.tap(find.text('JSON exportieren'));
+      await tester.tap(find.text('Export JSON'));
       await tester.pumpAndSettle();
-      expect(find.text('JSON exportiert.'), findsOneWidget);
+      expect(find.text('Export finished.'), findsOneWidget);
     });
 
     testWidgets('should hide the panel when disabled', (tester) async {
@@ -207,8 +204,8 @@ void main() {
       ));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      await tester.scrollUntilVisible(find.text('Zurücksetzen'), 300);
-      await tester.tap(find.text('Zurücksetzen'));
+      await tester.scrollUntilVisible(find.text('Reset'), 300);
+      await tester.tap(find.text('Reset'));
       await tester.pumpAndSettle();
       expect(FlutterProfiler.entries, isEmpty);
       expect(tester.takeException(), isNull);
