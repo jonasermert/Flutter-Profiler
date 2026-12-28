@@ -260,6 +260,7 @@ request.stop(tags: {'status': '200'});
 FlutterProfiler.configure(
   enabled: true,
   maxEntries: 500,
+  maxEntriesPerTask: 50,
   slowThreshold: const Duration(milliseconds: 20),
   slowThresholds: {'Load user': const Duration(milliseconds: 500)},
 );
@@ -269,10 +270,11 @@ FlutterProfiler.configure(
 | --- | --- | --- |
 | `enabled` | on in debug and profile, off in release | Whether new measurements are recorded |
 | `maxEntries` | 1,000 | Completed measurements to keep. The oldest are removed first. |
-| `slowThreshold` | 16 ms | The latest duration above this marks a task as slow |
+| `maxEntriesPerTask` | none | Measurements to keep for each task. Keeps frequent tasks from pushing rare ones, such as the app start, out of the history. |
+| `slowThreshold` | 16 ms | Durations above this count as slow |
 | `slowThresholds` | none | Thresholds for individual tasks, replacing `slowThreshold` for them. Passing a new map replaces the previous one. |
 
-Omitted settings keep their value, and `configure` keeps the history. Lowering `maxEntries` removes the oldest entries. If you turn recording off, running measurements are still recorded when they stop. To discard the history and running measurements, call `clear`.
+Omitted settings keep their value, and `configure` keeps the history. Lowering a limit removes the oldest entries. `maxEntries` still applies to all tasks together, so set `maxEntriesPerTask` to at least that value to lift the limit per task again. If you turn recording off, running measurements are still recorded when they stop. To discard the history and running measurements, call `clear`.
 
 ### Separate profilers
 
@@ -291,15 +293,18 @@ Call `dispose` when you no longer need it. Your callbacks still run afterwards, 
 
 ## Live overlay
 
-The panel updates when a measurement completes, at most every 100 ms. While collapsed it calculates nothing. It respects the safe area and large system text, scrolls when space is tight and works with a keyboard. Tab moves from the last control of a page into the panel and from there back to the page.
+The panel updates when a measurement completes, at most every 100 ms. Tasks that are still running are checked once per second. While collapsed it calculates nothing. It respects the safe area and large system text, scrolls when space is tight and works with a keyboard. Tab moves from the last control of a page into the panel and from there back to the page.
 
-![Wireframe of the panel with six numbered parts: collapse, sort, slow task, task, export and reset](doc/mockups/wireframe-panel.png)
+![Wireframe of the panel with seven numbered parts: collapse, sort, show, slow task, task, export and reset](doc/mockups/wireframe-panel.png)
 
 | Element | What it does |
 | --- | --- |
 | **Profiler** | Collapses or expands the panel |
 | **Sort** | Switches between recorded order, p95 and total time. Appears with two or more tasks. |
-| Task row | Shows the average, number of samples, p95 and failures. Slow tasks are orange. Tap it to see the [recent runs](#recent-runs). |
+| **Show** | Switches between all tasks and those with slow or failed runs. Appears with two or more tasks. |
+| **Filter by name** | Shows only tasks whose name contains the text. Appears with six or more tasks. |
+| **Running** | Lists tasks that have been running for at least one second, so you can spot one that hangs |
+| Task row | Shows the average, number of samples, p95, failures and the number of slow runs. It is orange if the latest run was slow. Tap it to see the [recent runs](#recent-runs). |
 | **Export JSON** · **Export CSV** | Copies the [export](#json-and-csv-export) to the clipboard |
 | **Reset** | Clears the history and discards running measurements |
 
@@ -371,8 +376,10 @@ if (api != null) {
 | `entries` | All retained measurements as `ProfileEntry` objects |
 | `getTimeline()` | The same measurements as JSON-compatible maps |
 | `isSlow(key)` | Whether the latest measurement exceeded the task's threshold |
+| `slowCountFor(key)` | Number of retained measurements above the task's threshold |
 | `thresholdFor(key)` | The threshold that applies to a task |
 | `activeCount` | Number of running measurements |
+| `running` | Running measurements as `RunningTask` objects with name, time so far and tags |
 | `changes` | Stream that fires after history or configuration changes |
 
 `ProfileStatistics` contains `count`, `failures`, `min`, `max`, `average`, `p50`, `p95` and `total`. Percentiles use the nearest-rank method. All values describe only the retained history. Returned lists and maps cannot be modified.
@@ -397,7 +404,7 @@ Task names with commas, quotation marks or line breaks are quoted. Tags are a JS
 
 | Field | Content |
 | --- | --- |
-| `max_entries`, `slow_threshold_us`, `slow_thresholds_us` | Settings at the time of the export |
+| `max_entries`, `slow_threshold_us`, `slow_thresholds_us` | Settings at the time of the export. `max_entries_per_task` appears only if it is set. |
 | `statistics` | Text report per task |
 | `detailed_statistics` | Statistics per task in microseconds |
 | `raw_timeline` | Every retained measurement. `duration` is in whole milliseconds, `duration_us` in microseconds. `parent_id` and `tags` appear only if they are set. |
@@ -535,7 +542,7 @@ All diagrams are also available [as text](doc/diagrams/README.md).
 | "No Directionality widget found" | Place `ProfilerOverlay` inside the app widget, not around it. |
 | The panel says "Recording is disabled." | Recording is off. Call `FlutterProfiler.configure(enabled: true)`. |
 | An asynchronous task shows almost 0 ms | Replace `trace` with `traceFuture`. |
-| Measurements disappear | `clear` empties the history, and entries beyond `maxEntries` are removed. Before 2.0.0, `configure` emptied it too. |
+| Measurements disappear | `clear` empties the history, and entries beyond `maxEntries` are removed. If a frequent task fills the history, set [`maxEntriesPerTask`](#configuration). Before 2.0.0, `configure` emptied it too. |
 
 ## Development and tests
 
@@ -554,6 +561,8 @@ flutter test --coverage
 | [History and statistics](test/flutter_profiler_test.dart) | Size limit, percentiles, failure counts, unmodifiable results |
 | [Thresholds and cache](test/profiler_thresholds_test.dart) | Thresholds per task, cached statistics, warning for asynchronous callbacks |
 | [Instances and new features](test/profiler_instance_test.dart) | Separate profilers, nesting, tags, sinks, budgets |
+| [Limit per task and running tasks](test/profiler_history_test.dart) | Rare tasks stay in the history, slow runs, snapshots of running tasks |
+| [Filters](test/profiler_filter_test.dart) | Name, slow or failed runs, keyboard, screen readers, long-running tasks |
 | [Export](test/flutter_profiler_test.dart) | CSV quoting |
 | [Recent runs and log sink](test/profiler_details_test.dart) | Tags, nesting, limits, keyboard, screen readers, log lines |
 | [Overlay](test/profiler_overlay_test.dart) | Updates, keyboard, screen readers, JSON export, reset, small screens and large text |

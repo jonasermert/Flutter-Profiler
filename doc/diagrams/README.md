@@ -47,7 +47,7 @@ classDiagram
     +instance Profiler
   }
   class Profiler {
-    +configure(enabled, maxEntries, slowThreshold, slowThresholds)
+    +configure(enabled, maxEntries, maxEntriesPerTask, slowThreshold, slowThresholds)
     +trace(key, action)
     +traceFuture(key, action)
     +begin(key) ProfileMeasurement
