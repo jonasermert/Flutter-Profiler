@@ -31,6 +31,7 @@ It has no dependencies besides Flutter and runs on Android, iOS, web, Windows, m
 
 3. **Read the results**
    - [Live overlay](#live-overlay)
+     - [The panel in use](#the-panel-in-use)
      - [Position, order and labels](#position-order-and-labels)
      - [Send exports elsewhere](#send-exports-elsewhere)
    - [Statistics](#statistics)
@@ -300,6 +301,8 @@ Call `dispose` when you no longer need it. Your callbacks still run afterwards, 
 
 The panel updates when a measurement completes, at most every 100 ms. While collapsed it calculates nothing. It respects the safe area and large system text, scrolls when space is tight and works with a keyboard. Tab moves from the last control of a page into the panel and from there back to the page.
 
+![Wireframe of the panel with six numbered parts: collapse, sort, slow task, task, export and reset](doc/mockups/wireframe-panel.png)
+
 | Element | What it does |
 | --- | --- |
 | **Profiler** | Collapses or expands the panel |
@@ -310,7 +313,19 @@ The panel updates when a measurement completes, at most every 100 ms. While coll
 
 `ProfilerOverlay.enabled` controls only whether the panel is visible. Recording is controlled by [`configure`](#configuration). In release builds both are off by default.
 
+### The panel in use
+
+Keep the panel collapsed while you use your app. Open it to find slow tasks, then copy the results.
+
+![Wireframe of four steps: use your app, open the panel, find slow tasks, share the results](doc/mockups/wireframe-flow.png)
+
+The mockups show the real panel in sample apps. The tasks are simulated, their durations are measured.
+
+![Three phones with a sample shop: the collapsed panel, tasks sorted by p95 with a slow and failed order, and tasks sorted by total time after copying CSV](doc/mockups/mockup-phone.png)
+
 ### Position, order and labels
+
+![Desktop app with the panel at the bottom right, next to a chart](doc/mockups/mockup-desktop.png)
 
 ```dart
 ProfilerOverlay(
