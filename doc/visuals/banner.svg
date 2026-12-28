@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="420" viewBox="0 0 1440 420" role="img" aria-labelledby="title desc">
+<title id="title">Flutter Profiler</title>
+<desc id="desc">Illustration of four overlapping task measurements on a timeline. Two run in parallel, one failed and one exceeds the slow threshold.</desc>
+<defs>
+<radialGradient id="glow"><stop stop-color="#292f36"/><stop offset="1" stop-color="#14171d"/></radialGradient>
+<pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="12" cy="12" r="1.25" fill="#c1ccdc" opacity=".14"/></pattern>
+</defs>
+<rect width="1440" height="420" rx="28" fill="url(#glow)"/>
+<rect width="1440" height="420" rx="28" fill="url(#grid)"/>
+<g font-family="Arial, Liberation Sans, sans-serif">
+<text x="72" y="176" font-size="76" font-weight="700" fill="#f9fafb">Flutter</text>
+<text x="72" y="258" font-size="76" font-weight="700" fill="#f5c451">Profiler</text>
+<text x="74" y="316" font-size="26" fill="#b5c3d6">Measure tasks. See them live.</text>
+<g stroke="#c1ccdc" stroke-opacity=".22" stroke-width="2">
+<path d="M560 84V336M760 84V336M960 84V336M1160 84V336M1360 84V336"/>
+</g>
+<g font-size="22" font-weight="700" fill="#14171d">
+<rect x="560" y="96" width="420" height="46" rx="10" fill="#75dfb4"/><text x="580" y="127">loadUser</text>
+<rect x="560" y="156" width="620" height="46" rx="10" fill="#f5c451"/><text x="580" y="187">loadSettings · slow</text>
+<rect x="700" y="216" width="300" height="46" rx="10" fill="#ff9b8a"/><text x="720" y="247">sync · failed</text>
+<rect x="1020" y="276" width="320" height="46" rx="10" fill="#b5c3d6"/><text x="1040" y="307">parseResponse</text>
+</g>
+</g>
+</svg>

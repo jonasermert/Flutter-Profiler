@@ -1,129 +1,180 @@
 # Flutter Profiler
 
-A lightweight Flutter package for measuring task durations, with bounded history, detailed statistics, JSON/CSV export, and a live development overlay. It requires Flutter 3.16 or later and Dart 3.2 or later.
+[![pub package](https://img.shields.io/pub/v/flutter_profiler.svg)](https://pub.dev/packages/flutter_profiler)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-## Contents
+![Flutter Profiler · Measure tasks. See them live.](doc/visuals/banner.svg)
 
-[Overview](#overview) · [FAQ](#faq) · [Quick start](#quick-start) · [Installation](#installation) · [API and code examples](#api-and-code-examples) · [Reports and export formats](#reports-and-export-formats) · [Test cases and results](#test-cases-and-results) · [Run tests locally](#run-tests-locally) · [Architecture and roadmap](#architecture-and-roadmap) · [Migration and license](#migration-and-license)
+**Flutter Profiler** measures how long the tasks in your app take and shows the results in a live panel. Use it to answer three questions while you develop. Which task is slow? How much does its duration vary? How often does it fail?
 
-## Overview
+It has no dependencies besides Flutter and runs on Android, iOS, web, Windows, macOS and Linux.
 
-Flutter Profiler measures synchronous and asynchronous task durations in Flutter applications. It keeps a bounded history, builds reports and percentiles, exports JSON or CSV, and provides a live development overlay. It requires Flutter 3.16 or later and Dart 3.2 or later; because it depends on Flutter, it is not a standalone Dart package.
+## Table of contents
 
-| Area | Support |
-| --- | --- |
-| Runtime | Dart 3.2 or later and Flutter 3.16 or later |
-| Measurements | Synchronous, asynchronous, manual, and concurrent tasks |
-| Clock | Monotonic Stopwatch; durations stored in microseconds |
-| History | Bounded ring buffer with 1,000 completed entries by default |
-| Diagnostics | One Dart DevTools TimelineTask per measurement |
-| Output | Live reports, percentiles, JSON, and CSV |
-| Interface | Flutter overlay with SafeArea, scrolling, and large text support |
+<details open>
+<summary><strong>Chapter overview</strong></summary>
 
-## FAQ
+1. **Get started**
+   - [Quick start](#quick-start)
+   - [Installation](#installation)
+   - [Run the demo](#run-the-demo)
 
-### Does this package measure FPS or GPU time?
+2. **Measure tasks**
+   - [Choose a method](#choose-a-method)
+   - [Synchronous and asynchronous work](#synchronous-and-asynchronous-work)
+   - [Parallel tasks](#parallel-tasks)
+   - [Manual measurements](#manual-measurements)
+   - [Configuration](#configuration)
 
-No. It measures task duration, including wait time for asynchronous measurements. Widget-construction time is not the complete rendering duration. Use Flutter DevTools in profile mode for frame, raster, and UI-thread analysis.
+3. **Read the results**
+   - [Live overlay](#live-overlay)
+   - [Statistics](#statistics)
+   - [JSON and CSV export](#json-and-csv-export)
 
-### Does “Slow” mean that a frame was dropped?
+4. **Understand the package**
+   - [Architecture](#architecture)
+   - [Known limits](#known-limits)
+   - [FAQ](#faq)
+   - [Troubleshooting](#troubleshooting)
 
-No. The default 16 ms threshold is a simple indication of a long-running task, not proof of frame jank. The p95 and average also describe only retained task measurements.
+5. **Follow the project**
+   - [Development and tests](#development-and-tests)
+   - [Migration](#migration)
+   - [Roadmap](#roadmap)
+   - [Changelog](CHANGELOG.md)
+   - [License](#license)
 
-### Do reports grow without bounds?
+</details>
 
-No. Reports, p50/p95 percentiles, and overlay rows are calculated from the same retained entries. Older completions are evicted in completion order; there is no second unbounded statistics list.
+![Example app with the profiler panel listing one fast and three slow tasks, one of them with a failure](doc/screenshots/overlay.png)
 
-### What happens when a measured operation fails?
+*The [example app](example/flutter_profiler_example.dart) after one run, with an extra fast task added. Tasks above the threshold are orange. The panel's labels are currently in German.*
 
-`trace` and `traceFuture` record the failure, finish the measurement, then rethrow the original error with its stack trace. With `begin`, the application must close the handle in its error path using `stop(failed: true)`.
+**From a task to a result**
 
-### Is recording enabled in release builds?
-
-No. Recording is disabled by default in release builds, but callbacks still execute and errors propagate normally. Explicit activation is possible and should be considered carefully because of measurement overhead and potentially sensitive task names.
+```mermaid
+flowchart LR
+  Code["Task in<br/>your app"] --> Measure["trace · traceFuture<br/>begin"]
+  Measure --> History["Bounded history<br/>1,000 entries"]
+  Measure -.-> DevTools["DevTools<br/>timeline"]
+  History --> Panel["Live overlay"]
+  History --> Stats["Statistics<br/>p50 · p95 · failures"]
+  History --> Export["JSON · CSV"]
+```
 
 ## Quick start
 
-```dart
-import 'package:flutter_profiler/flutter_profiler.dart';
+1. Add the package:
 
-FlutterProfiler.configure(
-  enabled: true,
-  maxEntries: 1000,
-  slowThreshold: const Duration(milliseconds: 16),
-);
+   ```sh
+   flutter pub add flutter_profiler
+   ```
 
-final result = FlutterProfiler.trace('Calculation', () => 6 * 7);
-final user = await FlutterProfiler.traceFuture('API', () => loadUser());
-final settings = await loadSettings().profiled('Settings');
-```
+2. Put the overlay into your app and wrap the work you want to measure:
+
+   ```dart
+   import 'package:flutter/material.dart';
+   import 'package:flutter_profiler/flutter_profiler.dart';
+
+   void main() => runApp(
+         MaterialApp(
+           builder: (context, child) => ProfilerOverlay(child: child!),
+           home: const HomePage(),
+         ),
+       );
+
+   class HomePage extends StatelessWidget {
+     const HomePage({super.key});
+
+     Future<void> _load() => FlutterProfiler.traceFuture(
+           'Load user',
+           () => Future<void>.delayed(const Duration(milliseconds: 80)),
+         );
+
+     @override
+     Widget build(BuildContext context) => Scaffold(
+           body: Center(
+             child: TextButton(onPressed: _load, child: const Text('Load')),
+           ),
+         );
+   }
+   ```
+
+3. Run the app in debug or profile mode and press **Load**. The task appears in the panel.
+
+Using `builder` requires version 1.2.2 or later. Earlier versions crash there with "No Overlay widget found", see [Troubleshooting](#troubleshooting).
 
 ## Installation
 
-The package is published on [pub.dev](https://pub.dev/packages/flutter_profiler) and can be added with:
+| Requirement | Version |
+| --- | --- |
+| Flutter | 3.16 or later |
+| Dart | 3.2 or later |
 
-```sh
-flutter pub add flutter_profiler
-```
-
-Alternatively, add the dependency to `pubspec.yaml` manually:
+`flutter pub add` writes the dependency for you. To add it by hand, edit `pubspec.yaml`:
 
 ```yaml
 dependencies:
   flutter_profiler: ^1.2.1
 ```
 
-Unreleased changes can be used from GitHub. For reproducible builds, point `ref` to a reviewed commit or a tag such as `v1.2.1`:
+<details>
+<summary>Use an unreleased version from GitHub</summary>
+
+Point `ref` to a commit you have reviewed so that builds stay reproducible.
 
 ```yaml
 dependencies:
   flutter_profiler:
     git:
       url: https://github.com/jonasermert/Flutter-Profiler.git
-      ref: v1.2.1
+      ref: <commit>
 ```
 
-The web demo uses a local path dependency. Its current web bootstrap requires Flutter 3.22 or later and Dart 3.4 or later:
+</details>
+
+### Run the demo
+
+The demo measures parallel requests, a profiled future and a failing request. Its web setup requires Flutter 3.22 and Dart 3.4 or later.
 
 ```sh
-cd example
+git clone https://github.com/jonasermert/Flutter-Profiler.git
+cd Flutter-Profiler/example
 flutter pub get
 flutter run -d chrome --target flutter_profiler_example.dart
 ```
 
-From the `example` directory, build the web demo with `flutter build web --target flutter_profiler_example.dart`.
+A release build hides the panel. To build the demo with a visible panel, run `flutter build web --profile --target flutter_profiler_example.dart`.
 
-## API and code examples
+## Choose a method
 
-| API | Description |
-| --- | --- |
-| `trace(key, action)` | Measures a synchronous callback and preserves its value or error. |
-| `traceFuture(key, action)` | Measures a Future including wait time and records failures automatically. |
-| `future.profiled(key)` | Extension method that profiles an existing Future through `traceFuture`. |
-| `start(key)` and `stop(key)` | Legacy API for a named manual measurement. |
-| `begin(key)` | Starts an independent measurement and returns a stoppable handle. |
-| `entries` and `getTimeline()` | Return immutable snapshots of retained entries. |
-| `getReport()` | Returns average durations in milliseconds to three decimal places and sample counts. |
-| `getStatistics()` and `statisticsFor(key)` | Return min, max, average, p50, p95, total duration, and failure count. |
-| `exportTimelineJson()` and `exportCsv()` | Export the retained history as JSON or CSV. |
-| `configure(...)` and `clear()` | Configure and clear history and running measurements. |
+| You want to measure | Use | Failures |
+| --- | --- | --- |
+| A synchronous function | [`trace`](#synchronous-and-asynchronous-work) | recorded automatically |
+| A `Future` you start yourself | [`traceFuture`](#synchronous-and-asynchronous-work) | recorded automatically |
+| A `Future` you already have | [`future.profiled`](#synchronous-and-asynchronous-work) | recorded automatically |
+| Work that starts and ends in different places | [`begin`](#manual-measurements) | you pass `failed: true` |
+| Existing code with named tasks | [`start` and `stop`](#manual-measurements) | not recorded |
 
-Use `traceFuture` for asynchronous work so the complete wait duration is measured. The callback passed to `trace` is intended to be synchronous and should not return a Future.
+### Synchronous and asynchronous work
+
+All three calls return the original result. If the work throws, the measurement is marked as failed and the original error is rethrown with its stack trace.
 
 ```dart
-final profile = FlutterProfiler.trace('Calculation', () => 6 * 7);
+final answer = FlutterProfiler.trace('Calculation', () => 6 * 7);
 
-final response = await FlutterProfiler.traceFuture(
-  'Load user',
-  () => api.loadUser(),
-);
+final user = await FlutterProfiler.traceFuture('Load user', () => loadUser());
 
-final preferences = await api.loadPreferences().profiled('Preferences');
+final settings = await loadSettings().profiled('Load settings');
 ```
 
-The Future extension preserves the result and propagates errors. `ProfiledFuture<T>` is available through `package:flutter_profiler/flutter_profiler.dart`.
+> **Use `traceFuture` for asynchronous work.** `trace` stops when its callback returns. With an `async` callback it measures only the time until the first `await` and misses later errors.
 
-Concurrent calls with the same name are recorded independently:
+Asynchronous measurements include waiting time. `profiled` starts counting when you call it, not when the future was created.
+
+### Parallel tasks
+
+Calls with the same name are measured independently and grouped in the statistics.
 
 ```dart
 await Future.wait<void>([
@@ -132,18 +183,9 @@ await Future.wait<void>([
 ]);
 ```
 
-The legacy API does not start a second task when `start` is called again with the same name. `stop` for an unknown or already completed name does nothing. Empty names and names containing only whitespace throw `ArgumentError`.
+### Manual measurements
 
-```dart
-FlutterProfiler.start('Loading');
-try {
-  await loadData();
-} finally {
-  FlutterProfiler.stop('Loading');
-}
-```
-
-For manually managed concurrency, each `begin` call returns an independent handle. Calling `stop` on a handle is idempotent. The application must also stop it on errors:
+`begin` returns an independent handle. Calling `stop` more than once has no effect. Stop the handle on errors too.
 
 ```dart
 final measurement = FlutterProfiler.begin('Import');
@@ -156,27 +198,25 @@ try {
 }
 ```
 
-Place the overlay inside a `MaterialApp`. Its visibility is independent from recording: the widget's `enabled` property controls only visibility, while `FlutterProfiler.configure` controls measurements.
+<details>
+<summary>Named tasks with <code>start</code> and <code>stop</code></summary>
+
+This older API identifies a task by its name, so only one task per name can run at a time. A second `start` leaves the first one running. `stop` ignores unknown names.
 
 ```dart
-MaterialApp(
-  builder: (context, child) => ProfilerOverlay(child: child!),
-  home: const MyHomePage(),
-);
+FlutterProfiler.start('Loading');
+try {
+  await loadData();
+} finally {
+  FlutterProfiler.stop('Loading');
+}
 ```
 
-The overlay is visible by default in debug and profile builds and hidden in release builds. It updates in response to history changes without a periodic timer, respects SafeArea and larger system text, and scrolls when space is limited. Each task row shows the existing report, p95, and failure count. Tasks exceeding the threshold are highlighted in orange and marked as slow. The reset action clears history and active measurements.
+</details>
 
-JSON export copies data to the clipboard by default and reports success or a retryable failure. A synchronous callback can provide a custom export destination. Callback errors are reported through `FlutterError` and shown in the panel; the application must handle later asynchronous errors from external storage or download processes.
+Blank names throw an `ArgumentError`.
 
-```dart
-ProfilerOverlay(
-  onExport: (json) => shareJson(json),
-  child: const MyHomePage(),
-);
-```
-
-## Configuration and retention limits
+### Configuration
 
 ```dart
 FlutterProfiler.configure(
@@ -186,23 +226,84 @@ FlutterProfiler.configure(
 );
 ```
 
-By default, the last 1,000 completed tasks are retained. Older entries are removed in completion order. `maxEntries` must be positive and `slowThreshold` must not be negative. `configure` validates all supplied values first, then discards existing history and running measurements. Omitted settings keep their current values. `clear` also clears history and running measurements. Later completions of discarded tasks do not alter the new history. Concurrent tasks are not capped; manually started measurements must be stopped. State is isolated per Dart isolate.
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | on in debug and profile, off in release | Whether new measurements are recorded |
+| `maxEntries` | 1,000 | Completed measurements to keep. The oldest are removed first. |
+| `slowThreshold` | 16 ms | The latest duration above this marks a task as slow |
 
-## Reports and export formats
+Omitted settings keep their value. **Every call to `configure` also clears the history and discards running measurements**, so call it once at startup. `clear` does the same without changing settings.
+
+## Live overlay
+
+The panel updates when a measurement completes. It respects the safe area and large system text, scrolls when space is tight and works with a keyboard.
+
+| Element | What it does |
+| --- | --- |
+| **Profiler** | Collapses or expands the panel |
+| Task row | Shows the average, number of samples, p95 and failures. Slow tasks are orange. |
+| **JSON exportieren** | Copies the [JSON export](#json-and-csv-export) to the clipboard |
+| **Zurücksetzen** | Clears the history and discards running measurements |
+
+`ProfilerOverlay.enabled` controls only whether the panel is visible. Recording is controlled by [`configure`](#configuration). In release builds both are off by default.
+
+To send the export somewhere else, pass a callback:
 
 ```dart
-final report = FlutterProfiler.getReport();
-final summaryByTask = FlutterProfiler.getStatistics();
-final apiSummary = FlutterProfiler.statisticsFor('API');
-final entries = FlutterProfiler.entries;
-final timeline = FlutterProfiler.getTimeline();
+ProfilerOverlay(
+  onExport: (json) => shareJson(json),
+  child: const HomePage(),
+);
+```
+
+The panel reports errors thrown by the callback. It does not wait for asynchronous callbacks, so handle their errors yourself.
+
+## Statistics
+
+```dart
+final api = FlutterProfiler.statisticsFor('Load user');
+if (api != null) {
+  debugPrint('p95: ${api.p95.inMilliseconds} ms, failures: ${api.failures}');
+}
+```
+
+| API | Returns |
+| --- | --- |
+| `statisticsFor(key)` | `ProfileStatistics` for one task, or `null` without measurements |
+| `getStatistics()` | `ProfileStatistics` for every task |
+| `getReport()` | Average and sample count as text, such as `12.345ms (x3)` |
+| `entries` | All retained measurements as `ProfileEntry` objects |
+| `getTimeline()` | The same measurements as JSON-compatible maps |
+| `isSlow(key)` | Whether the latest measurement exceeded the threshold |
+| `activeCount` | Number of running measurements |
+| `changes` | Stream that fires after history or configuration changes |
+
+`ProfileStatistics` contains `count`, `failures`, `min`, `max`, `average`, `p50`, `p95` and `total`. Percentiles use the nearest-rank method. All values describe only the retained history. Returned lists and maps cannot be modified.
+
+## JSON and CSV export
+
+```dart
 final json = FlutterProfiler.exportTimelineJson();
 final csv = FlutterProfiler.exportCsv();
 ```
 
-`entries` contains immutable `ProfileEntry` objects with `elapsed`, a UTC timestamp, `key`, and `failed`. `getTimeline()` returns an immutable list of immutable maps. `getReport()` returns average durations in milliseconds with three decimal places and a sample count, such as `12.345ms (x3)`. `getStatistics()` returns an immutable map from task names to `ProfileStatistics`; `statisticsFor(key)` returns `null` for unknown names. Percentiles use nearest-rank over sorted microsecond values. The average is truncated to whole microseconds. All metrics describe only retained entries. Returned snapshots cannot mutate internal state.
+```csv
+key,duration_us,timestamp,failed
+API,20125,2026-10-09T09:59:59.000Z,false
+"Import, part 1",58200,2026-10-09T09:59:58.000Z,true
+```
 
-JSON schema version 3 retains `export_date`, `statistics`, and `raw_timeline`. `detailed_statistics` adds a per-task summary. Timeline `duration` remains an integer number of milliseconds; `duration_us` provides microsecond precision, and `failed` marks failed tasks. `max_entries` documents the retention limit, and `slow_threshold_us` stores the configured threshold. Statistics contain `count`, `failures`, `min_us`, `max_us`, `average_us`, `p50_us`, `p95_us`, and `total_us`.
+Task names with commas, quotation marks or line breaks are quoted. Timestamps are in UTC and mark the end of a measurement.
+
+<details>
+<summary><strong>JSON schema 3 with an example</strong></summary>
+
+| Field | Content |
+| --- | --- |
+| `max_entries`, `slow_threshold_us` | Settings at the time of the export |
+| `statistics` | Text report per task |
+| `detailed_statistics` | Statistics per task in microseconds |
+| `raw_timeline` | Every retained measurement. `duration` is in whole milliseconds, `duration_us` in microseconds. |
 
 ```json
 {
@@ -236,43 +337,46 @@ JSON schema version 3 retains `export_date`, `statistics`, and `raw_timeline`. `
 }
 ```
 
-CSV uses the header `key,duration_us,timestamp,failed`. Task names containing commas, quotation marks, or line breaks are quoted according to CSV rules, and embedded quotation marks are doubled.
+Use `duration_us` for analysis and let parsers ignore unknown fields.
 
-```csv
-key,duration_us,timestamp,failed
-API,20125,2026-10-09T09:59:59.000Z,false
-"Import, part 1",58200,2026-10-09T09:59:58.000Z,true
+</details>
+
+## Architecture
+
+| Type | Role |
+| --- | --- |
+| [`FlutterProfiler`](lib/src/profiler_logic.dart) | Records measurements and keeps the bounded history |
+| [`ProfileMeasurement`](lib/src/profiler_logic.dart) | Handle for one running measurement |
+| [`ProfileEntry`](lib/src/profile_entry.dart) | One completed measurement |
+| [`ProfileStatistics`](lib/src/profile_statistics.dart) | Summary of one task |
+| [`ProfilerOverlay`](lib/src/profiler_overlay.dart) | Live panel with export and reset |
+
+**What happens during `traceFuture`**
+
+```mermaid
+sequenceDiagram
+  participant App
+  participant Profiler as FlutterProfiler
+  participant Handle as ProfileMeasurement
+  participant History as Bounded history
+  App->>Profiler: traceFuture(key, action)
+  Profiler->>Handle: begin
+  Profiler->>App: run and await action
+  alt action succeeds
+    App-->>Profiler: result
+    Profiler->>Handle: stop(failed: false)
+    Handle->>History: add ProfileEntry
+    Profiler-->>App: result
+  else action fails
+    App-->>Profiler: error and stack trace
+    Profiler->>Handle: stop(failed: true)
+    Handle->>History: add failed ProfileEntry
+    Profiler-->>App: same error
+  end
 ```
 
-## Test cases and results
-
-| Area | Coverage | Expected result |
-| --- | --- | --- |
-| Measurement logic | Synchronous and asynchronous results, errors, and stack traces | Values are preserved, failures are recorded, and original errors are rethrown |
-| Concurrency | Identical names, nested calls, and independent handles | Every task completes independently |
-| History | Ring buffer, clear, configure, and late completions | Only the bounded current history affects reports |
-| Statistics | Empty history, failure count, average, min/max, and nearest-rank p50/p95 | Metrics use only retained microsecond samples |
-| Snapshots | Lists, maps, and statistics | Mutating returned values cannot change internal state |
-| JSON and CSV | Additive JSON fields and CSV comma/quotation escaping | Schema 3 remains additive and CSV fields are quoted correctly |
-| Future extension | Success value and error identity from `.profiled(key)` | Results and errors are preserved and both measurements are retained |
-| Overlay | Updates, p95, failure count, collapse/expand, export, reset, and small views | Content stays current, usable, and free from layout overflow |
-
-## Run tests locally
-
-From the repository root, install dependencies and run the checks:
-
-```sh
-flutter pub get
-dart format --output=none --set-exit-if-changed lib test example/flutter_profiler_example.dart
-flutter analyze
-flutter test --coverage
-```
-
-GitHub Actions runs formatting, static analysis, and tests for pull requests, archives the coverage report, and also checks analysis and the demo web build. Start the example with `cd example`, `flutter pub get`, and `flutter run -d chrome --target flutter_profiler_example.dart`.
-
-## Architecture and roadmap
-
-`FlutterProfiler` manages the bounded per-isolate history and delegates completed measurements to independent `ProfileMeasurement` handles. `ProfileEntry` is an immutable stored measurement. `ProfileStatistics` derives metrics from retained entries. `ProfilerOverlay` observes changes, displays reports and statistics, and provides export and reset controls.
+<details>
+<summary><strong>Class diagram</strong></summary>
 
 ```mermaid
 classDiagram
@@ -281,7 +385,6 @@ classDiagram
     +trace(key, action)
     +traceFuture(key, action)
     +begin(key) ProfileMeasurement
-    +getReport() Map
     +getStatistics() Map
     +statisticsFor(key) ProfileStatistics
     +exportTimelineJson() String
@@ -299,16 +402,11 @@ classDiagram
     +failed bool
   }
   class ProfileStatistics {
-    +key String
     +count int
     +failures int
-    +min Duration
-    +max Duration
     +average Duration
     +p50 Duration
     +p95 Duration
-    +total Duration
-    +toJson() Map
   }
   class ProfilerOverlay {
     +enabled bool
@@ -316,36 +414,76 @@ classDiagram
   }
   FlutterProfiler "1" o-- "0..*" ProfileMeasurement : active
   FlutterProfiler "1" o-- "0..*" ProfileEntry : bounded history
-  FlutterProfiler ..> ProfileStatistics : aggregates
+  FlutterProfiler ..> ProfileStatistics : calculates
   ProfilerOverlay ..> FlutterProfiler : observes and exports
 ```
 
-```mermaid
-sequenceDiagram
-  participant App
-  participant Profiler as FlutterProfiler
-  participant Handle as ProfileMeasurement
-  participant History as Bounded history
-  App->>Profiler: traceFuture(key, action)
-  Profiler->>Handle: begin independent measurement
-  Profiler->>App: execute and await action
-  alt action succeeds
-    App-->>Profiler: result
-    Profiler->>Handle: stop(failed: false)
-    Handle->>History: append ProfileEntry
-    Profiler-->>App: return result
-  else action fails
-    App-->>Profiler: original error and stacktrace
-    Profiler->>Handle: stop(failed: true)
-    Handle->>History: append failed ProfileEntry
-    Profiler-->>App: rethrow original error
-  end
+</details>
+
+## Known limits
+
+- The history exists only in memory and separately for each isolate.
+- The number of running measurements is not limited. Stop every handle you begin.
+- The panel starts expanded in the top right corner and can cover controls there. Collapse it if it is in the way.
+- The panel's labels are in German and cannot be changed yet.
+
+## FAQ
+
+**Does it measure FPS or GPU time?** No. It measures task durations. Use Flutter DevTools in profile mode for frames, rasterization and memory.
+
+**Does "slow" mean that a frame was dropped?** No. The 16 ms threshold is a hint that a task took long. Asynchronous work can take much longer without blocking a frame.
+
+**Do measurements appear in DevTools?** Yes. Each measurement also creates a `TimelineTask` with the same name.
+
+**Does it run in release builds?** Your callbacks still run, but nothing is recorded and the panel is hidden. If you turn recording on, consider that task names may end up in exports.
+
+## Troubleshooting
+
+| Problem | Solution |
+| --- | --- |
+| "No Overlay widget found" | Update to 1.2.2 or later. On older versions, wrap the widget passed to `home` instead of using `builder`. |
+| The panel is missing | Check that the app does not run in release mode and that `ProfilerOverlay.enabled` is not `false`. |
+| "No Directionality widget found" | Place `ProfilerOverlay` inside the app widget, not around it. |
+| The panel says "Messungen sind deaktiviert." | Recording is off. Call `FlutterProfiler.configure(enabled: true)`. |
+| An asynchronous task shows almost 0 ms | Replace `trace` with `traceFuture`. |
+| Measurements disappear | `configure` and `clear` empty the history, and entries beyond `maxEntries` are removed. |
+
+## Development and tests
+
+Run these commands from the repository root:
+
+```sh
+flutter pub get
+dart format --output=none --set-exit-if-changed lib test example/flutter_profiler_example.dart
+flutter analyze
+flutter test --coverage
 ```
 
-The roadmap is non-binding. Possible future work includes additional export destinations and automated pub.dev publishing through GitHub Actions. Frame, GPU, and memory profiling remain outside this package's scope.
+| Area | What the tests check |
+| --- | --- |
+| [Measurements](test/flutter_profiler_test.dart) | Results, original errors, parallel and nested tasks, late completions |
+| [History and statistics](test/flutter_profiler_test.dart) | Size limit, percentiles, failure counts, unmodifiable results |
+| [Export](test/flutter_profiler_test.dart) | CSV quoting |
+| [Overlay](test/profiler_overlay_test.dart) | Updates, keyboard, screen readers, JSON export, reset, small screens and large text |
+| [App builder](test/profiler_overlay_builder_test.dart) | Use in `MaterialApp.builder` and `WidgetsApp.builder` |
 
-## Migration and license
+## Migration
 
-The public methods from 1.0.0 and 1.1.0 remain available. `getTimeline()` is available through the same public class; the historical `src/flutter_profiler_base.dart` import forwards to the implementation. New applications should use `package:flutter_profiler/flutter_profiler.dart`. Reports use three decimal places, history is limited to 1,000 entries by default, and `configure` and `clear` discard running tasks. Recording is enabled by default in debug and profile builds and disabled in release. JSON parsers should tolerate additional fields and use `duration_us` for precise analysis. Schema 3 adds `detailed_statistics` while preserving existing JSON fields.
+Code written for 1.0.0 and 1.1.0 continues to work. Since 1.1.0 the history is limited to 1,000 entries and recording is off in release builds. JSON schema 3 in 1.2.0 added `detailed_statistics` and kept the existing fields. Import `package:flutter_profiler/flutter_profiler.dart` instead of files under `src`.
 
-The package is released under the MIT License. See [LICENSE](LICENSE) for details.
+## Roadmap
+
+Possible next steps, without a fixed date:
+
+- English and customizable panel labels, a collapsed start and a selectable position
+- Thresholds per task
+- Changing settings without clearing the history
+- More export destinations
+
+Frame, GPU and memory profiling stay out of scope.
+
+## License
+
+Flutter Profiler is available under the [MIT License](LICENSE).
+
+[Back to top](#flutter-profiler)
