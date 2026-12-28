@@ -2,12 +2,15 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:developer' as dev;
+import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart';
 
 import 'profile_budget.dart';
+import 'profile_change.dart';
 import 'profile_entry.dart';
 import 'profile_statistics.dart';
+import 'profiler_logic.dart';
 import 'running_task.dart';
 
 /// Receives every completed measurement, for example to forward it to a log.
@@ -42,6 +45,59 @@ class Profiler {
       slowThreshold: slowThreshold,
       slowThresholds: slowThresholds,
     );
+  }
+
+  /// Loads the history and settings of a JSON export.
+  ///
+  /// Use it to look at earlier results or to compare them with [compareWith].
+  /// The new profiler does not record until you turn it on with [configure].
+  ///
+  /// Throws a [FormatException] if [json] is not an export of this package.
+  factory Profiler.fromTimelineJson(String json) {
+    final data = jsonDecode(json);
+    if (data is! Map<String, dynamic>) {
+      throw const FormatException('Not an export of flutter_profiler');
+    }
+    final timeline = data['raw_timeline'];
+    final thresholds = data['slow_thresholds_us'] ?? const <String, dynamic>{};
+    if (timeline is! List || thresholds is! Map) {
+      throw const FormatException('Not an export of flutter_profiler');
+    }
+    final entries = [
+      for (final item in timeline)
+        item is Map<String, dynamic>
+            ? ProfileEntry.fromJson(item)
+            : throw FormatException('Invalid measurement', item),
+    ];
+    int? setting(String name) => switch (data[name]) {
+          null => null,
+          final int value => value,
+          final value => throw FormatException('Invalid $name', value),
+        };
+    final Profiler profiler;
+    try {
+      profiler = Profiler(
+        enabled: false,
+        // Early exports have no limit, and nothing may be lost.
+        maxEntries: max(setting('max_entries') ?? 1000, entries.length),
+        maxEntriesPerTask: setting('max_entries_per_task'),
+        slowThreshold:
+            Duration(microseconds: setting('slow_threshold_us') ?? 16000),
+        slowThresholds: {
+          for (final MapEntry(:key, :value) in thresholds.entries)
+            key as String: value is int
+                ? Duration(microseconds: value)
+                : throw FormatException('Invalid slow_thresholds_us', value),
+        },
+      );
+    } on ArgumentError catch (error) {
+      throw FormatException('Invalid settings: $error');
+    }
+    for (final entry in entries) {
+      profiler._retain(entry);
+      profiler._lastId = max(profiler._lastId, entry.id);
+    }
+    return profiler;
   }
 
   final _manual = <String, ProfileMeasurement>{};
@@ -241,6 +297,76 @@ class Profiler {
     }
   }
 
+  /// Measures [callback] in a background isolate, as with [compute].
+  ///
+  /// Tasks that [callback] measures with [FlutterProfiler] become parts of this
+  /// task. If it fails, its error propagates as from [compute], and its parts
+  /// are lost. The time includes starting the isolate and sending the data.
+  ///
+  /// [callback], [message] and the result must be sendable to another isolate.
+  /// On the web, [callback] runs without an isolate, and its tasks are recorded
+  /// by [FlutterProfiler] without a parent.
+  Future<R> traceCompute<M, R>(
+    String key,
+    ComputeCallback<M, R> callback,
+    M message, {
+    Map<String, String> tags = const {},
+  }) async =>
+      _traceCompute(begin(key, tags: tags), callback, message);
+
+  Future<R> _traceCompute<M, R>(
+    ProfileMeasurement measurement,
+    ComputeCallback<M, R> callback,
+    M message,
+  ) =>
+      _traceFuture(measurement, () async {
+        if (kIsWeb || measurement._id == null) {
+          return compute(callback, message, debugLabel: measurement.key);
+        }
+        final (result, entries) = await compute(
+          _runInIsolate<M, R>,
+          (callback, message, _maxEntries, _maxEntriesPerTask),
+          debugLabel: measurement.key,
+        );
+        measurement.addEntries(entries);
+        return result;
+      });
+
+  /// Adds measurements that another isolate or profiler has completed.
+  ///
+  /// They receive new IDs that keep their nesting, count towards the limits and
+  /// are passed to sinks. Nothing is added while recording is off.
+  ///
+  /// Pass the entries of one profiler per call, and each entry only once.
+  void addEntries(Iterable<ProfileEntry> entries) {
+    if (enabled) _addEntries(entries, null);
+  }
+
+  void _addEntries(Iterable<ProfileEntry> entries, int? parentId) {
+    final added = entries.toList();
+    if (added.isEmpty) return;
+    // Parents start before their parts, so their IDs must stay lower.
+    final ids = {
+      for (final id in {for (final entry in added) entry.id}.toList()..sort())
+        if (id > 0) id: ++_lastId,
+    };
+    final copies = [
+      for (final entry in added)
+        ProfileEntry(
+          key: entry.key,
+          elapsed: entry.elapsed,
+          timestamp: entry.timestamp,
+          failed: entry.failed,
+          id: ids[entry.id] ?? ++_lastId,
+          parentId: ids[entry.parentId] ?? parentId,
+          tags: Map.unmodifiable(entry.tags),
+        ),
+    ];
+    copies.forEach(_retain);
+    _notifyChanges();
+    copies.forEach(_notifySinks);
+  }
+
   /// An immutable snapshot of completed measurements in completion order.
   List<ProfileEntry> get entries => List.unmodifiable(_retained);
 
@@ -288,6 +414,31 @@ class Profiler {
         for (final MapEntry(:key, value: budget) in budgets.entries)
           ...budget.check(key, statisticsFor(key)),
       ];
+
+  /// Compares this history with an [earlier] one by task name.
+  ///
+  /// Tasks that became slower come first, ordered by the growth of their 50th
+  /// percentile. New and missing tasks follow at the end.
+  List<ProfileChange> compareWith(Profiler earlier) {
+    final before = earlier.getStatistics(), after = getStatistics();
+    final common = [
+      for (final MapEntry(:key, :value) in after.entries)
+        if (before[key] case final previous?)
+          ProfileChange(key: key, before: previous, after: value),
+    ];
+    // mergeSort is stable, so equal tasks keep their recorded order.
+    mergeSort(common,
+        compare: (a, b) => b.p50Difference!.compareTo(a.p50Difference!));
+    return [
+      ...common,
+      for (final MapEntry(:key, :value) in after.entries)
+        if (!before.containsKey(key))
+          ProfileChange(key: key, before: null, after: value),
+      for (final MapEntry(:key, :value) in before.entries)
+        if (!after.containsKey(key))
+          ProfileChange(key: key, before: value, after: null),
+    ];
+  }
 
   /// Exports legacy fields with precise timeline and detailed statistics.
   String exportTimelineJson() => jsonEncode({
@@ -418,15 +569,33 @@ class Profiler {
       parentId: measurement._parentId,
       tags: Map.unmodifiable(measurement._tags),
     );
+    _retain(entry);
+    _notifyChanges();
+    _notifySinks(entry);
+  }
+
+  void _retain(ProfileEntry entry) {
     final retained = _Retained(entry);
     _history.add(retained);
     final task = _tasks.putIfAbsent(entry.key, () => _TaskHistory(entry.key))
       ..add(retained);
     _limitTask(task);
     _limitHistory();
-    _notifyChanges();
-    _notifySinks(entry);
   }
+}
+
+/// Runs in the new isolate, whose [FlutterProfiler] starts empty.
+Future<(R, List<ProfileEntry>)> _runInIsolate<M, R>(
+  (ComputeCallback<M, R>, M, int, int?) task,
+) async {
+  final (callback, message, maxEntries, maxEntriesPerTask) = task;
+  FlutterProfiler.configure(
+    enabled: true,
+    maxEntries: maxEntries,
+    maxEntriesPerTask: maxEntriesPerTask,
+  );
+  final result = await callback(message);
+  return (result, FlutterProfiler.entries);
 }
 
 /// A history item that can be removed from the middle at constant cost.
@@ -561,6 +730,23 @@ final class ProfileMeasurement {
     Map<String, String> tags = const {},
   }) async =>
       _profiler._traceFuture(begin(key, tags: tags), action);
+
+  /// Measures a part of this task, as in [Profiler.traceCompute].
+  Future<R> traceCompute<M, R>(
+    String key,
+    ComputeCallback<M, R> callback,
+    M message, {
+    Map<String, String> tags = const {},
+  }) async =>
+      _profiler._traceCompute(begin(key, tags: tags), callback, message);
+
+  /// Adds measurements as parts of this task, as in [Profiler.addEntries].
+  ///
+  /// Ignored once this task has finished or was discarded.
+  void addEntries(Iterable<ProfileEntry> entries) {
+    if (_id == null || _finished) return;
+    _profiler._addEntries(entries, _id);
+  }
 
   /// Finishes this task once, optionally marking an application failure.
   ///

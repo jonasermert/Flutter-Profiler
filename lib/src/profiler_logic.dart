@@ -1,4 +1,7 @@
+import 'package:flutter/foundation.dart' show ComputeCallback;
+
 import 'profile_budget.dart';
+import 'profile_change.dart';
 import 'profile_entry.dart';
 import 'profile_statistics.dart';
 import 'profiler.dart';
@@ -83,6 +86,20 @@ class FlutterProfiler {
   static Future<T> traceFuture<T>(String key, Future<T> Function() action,
           {Map<String, String> tags = const {}}) =>
       instance.traceFuture(key, action, tags: tags);
+
+  /// See [Profiler.traceCompute].
+  static Future<R> traceCompute<M, R>(
+          String key, ComputeCallback<M, R> callback, M message,
+          {Map<String, String> tags = const {}}) =>
+      instance.traceCompute(key, callback, message, tags: tags);
+
+  /// See [Profiler.addEntries].
+  static void addEntries(Iterable<ProfileEntry> entries) =>
+      instance.addEntries(entries);
+
+  /// See [Profiler.compareWith].
+  static List<ProfileChange> compareWith(Profiler earlier) =>
+      instance.compareWith(earlier);
 
   /// See [Profiler.getTimeline].
   static List<Map<String, dynamic>> getTimeline() => instance.getTimeline();
