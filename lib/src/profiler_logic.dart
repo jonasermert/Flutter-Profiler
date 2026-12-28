@@ -18,10 +18,13 @@ class FlutterProfiler {
   static final _manual = <String, ProfileMeasurement>{};
   static final _active = <ProfileMeasurement>{};
   static final _entries = Queue<ProfileEntry>();
+  static final _tasks = <String, _TaskHistory>{};
+  static final _asyncTraceWarnings = <String>{};
   static final _changes = StreamController<void>.broadcast();
   static bool _enabled = !kReleaseMode;
   static int _maxEntries = 1000;
   static Duration _slowThreshold = const Duration(milliseconds: 16);
+  static Map<String, Duration> _slowThresholds = const {};
 
   /// Legacy 60 Hz heuristic; task duration is not a frame-jank measurement.
   static const int kPerformanceThreshold = 16;
@@ -35,20 +38,31 @@ class FlutterProfiler {
   /// The maximum number of retained completed measurements.
   static int get maxEntries => _maxEntries;
 
-  /// The task-duration threshold used by [isSlow].
+  /// The default threshold used by [isSlow] for tasks without their own.
   static Duration get slowThreshold => _slowThreshold;
+
+  /// An unmodifiable view of the thresholds set for individual tasks.
+  static Map<String, Duration> get slowThresholds => _slowThresholds;
+
+  /// The threshold that applies to [key].
+  static Duration thresholdFor(String key) =>
+      _slowThresholds[key] ?? _slowThreshold;
 
   /// The number of measurements awaiting completion in this isolate.
   static int get activeCount => _active.length;
 
   /// Configures profiling and clears history and running measurements.
   ///
-  /// Throws [ArgumentError] for a nonpositive capacity or negative threshold.
-  /// Omitted settings keep their current values.
+  /// [slowThresholds] sets thresholds for individual task names and replaces
+  /// all previous ones; other tasks use [slowThreshold].
+  ///
+  /// Throws [ArgumentError] for a nonpositive capacity, a negative threshold or
+  /// a blank task name. Omitted settings keep their current values.
   static void configure({
     bool? enabled,
     int? maxEntries,
     Duration? slowThreshold,
+    Map<String, Duration>? slowThresholds,
   }) {
     if (maxEntries != null && maxEntries <= 0) {
       throw ArgumentError.value(maxEntries, 'maxEntries', 'Must be positive');
@@ -56,10 +70,19 @@ class FlutterProfiler {
     if (slowThreshold != null && slowThreshold.isNegative) {
       throw ArgumentError.value(slowThreshold, 'slowThreshold');
     }
+    slowThresholds?.forEach((key, threshold) {
+      _validateKey(key);
+      if (threshold.isNegative) {
+        throw ArgumentError.value(threshold, 'slowThresholds[$key]');
+      }
+    });
     clear();
     _enabled = enabled ?? _enabled;
     _maxEntries = maxEntries ?? _maxEntries;
     _slowThreshold = slowThreshold ?? _slowThreshold;
+    if (slowThresholds != null) {
+      _slowThresholds = Map.unmodifiable(slowThresholds);
+    }
     _changes.add(null);
   }
 
@@ -84,12 +107,25 @@ class FlutterProfiler {
   }
 
   /// Measures synchronous work, preserving its return value and exceptions.
+  ///
+  /// Use [traceFuture] for asynchronous work. If [action] returns a [Future],
+  /// only the time until it returns is measured, and debug builds print a
+  /// warning once per task.
   static T trace<T>(String key, T Function() action) {
     final measurement = begin(key);
     var failed = true;
     try {
       final result = action();
       failed = false;
+      assert(() {
+        if (_enabled && result is Future && _asyncTraceWarnings.add(key)) {
+          debugPrint(
+            'flutter_profiler: trace("$key") returned a Future, so its waiting '
+            'time and later errors are not measured. Use traceFuture instead.',
+          );
+        }
+        return true;
+      }());
       return result;
     } finally {
       measurement.stop(failed: failed);
@@ -122,46 +158,28 @@ class FlutterProfiler {
       );
 
   /// Average milliseconds and sample counts in the retained history.
-  static Map<String, String> getReport() {
-    final totals = <String, int>{};
-    final counts = <String, int>{};
-    for (final entry in _entries) {
-      totals.update(entry.key, (value) => value + entry.elapsed.inMicroseconds,
-          ifAbsent: () => entry.elapsed.inMicroseconds);
-      counts.update(entry.key, (value) => value + 1, ifAbsent: () => 1);
-    }
-    return Map.unmodifiable({
-      for (final key in totals.keys)
-        key: '${(totals[key]! / counts[key]! / 1000).toStringAsFixed(3)}ms '
-            '(x${counts[key]})',
-    });
-  }
+  static Map<String, String> getReport() => Map.unmodifiable({
+        for (final MapEntry(:key, value: task) in _tasks.entries)
+          key: '${_averageMilliseconds(task.statistics)}ms '
+              '(x${task.statistics.count})',
+      });
 
   /// Statistics grouped by task name over the retained history.
-  static Map<String, ProfileStatistics> getStatistics() {
-    final grouped = <String, List<ProfileEntry>>{};
-    for (final entry in _entries) {
-      grouped.putIfAbsent(entry.key, () => <ProfileEntry>[]).add(entry);
-    }
-    return Map.unmodifiable({
-      for (final group in grouped.entries)
-        group.key: _calculateStatistics(group.key, group.value),
-    });
-  }
+  ///
+  /// Results are cached until a task's retained measurements change.
+  static Map<String, ProfileStatistics> getStatistics() => Map.unmodifiable({
+        for (final MapEntry(:key, value: task) in _tasks.entries)
+          key: task.statistics,
+      });
 
   /// Statistics for [key], or `null` when it has no retained measurements.
-  static ProfileStatistics? statisticsFor(String key) {
-    final matching = _entries.where((entry) => entry.key == key).toList();
-    if (matching.isEmpty) return null;
-    return _calculateStatistics(key, matching);
-  }
+  static ProfileStatistics? statisticsFor(String key) =>
+      _tasks[key]?.statistics;
 
-  /// Whether the latest retained sample strictly exceeds [slowThreshold].
+  /// Whether the latest retained sample strictly exceeds [thresholdFor] [key].
   static bool isSlow(String key) {
-    for (final entry in _entries.toList().reversed) {
-      if (entry.key == key) return entry.elapsed > _slowThreshold;
-    }
-    return false;
+    final task = _tasks[key];
+    return task != null && task.latest.elapsed > thresholdFor(key);
   }
 
   /// Exports legacy fields with precise timeline and detailed statistics.
@@ -170,6 +188,10 @@ class FlutterProfiler {
         'export_date': DateTime.now().toUtc().toIso8601String(),
         'max_entries': _maxEntries,
         'slow_threshold_us': _slowThreshold.inMicroseconds,
+        'slow_thresholds_us': {
+          for (final item in _slowThresholds.entries)
+            item.key: item.value.inMicroseconds,
+        },
         'statistics': getReport(),
         'detailed_statistics': {
           for (final item in getStatistics().entries)
@@ -199,6 +221,8 @@ class FlutterProfiler {
     _active.clear();
     _manual.clear();
     _entries.clear();
+    _tasks.clear();
+    _asyncTraceWarnings.clear();
     _changes.add(null);
   }
 
@@ -210,25 +234,60 @@ class FlutterProfiler {
 
   static void _complete(ProfileMeasurement measurement, bool failed) {
     if (!_active.remove(measurement)) return;
-    _entries.add(ProfileEntry(
+    final entry = ProfileEntry(
       key: measurement.key,
       elapsed: measurement._watch.elapsed,
       timestamp: DateTime.now().toUtc(),
       failed: failed,
-    ));
+    );
+    _entries.add(entry);
+    _tasks.putIfAbsent(entry.key, () => _TaskHistory(entry.key)).add(entry);
     while (_entries.length > _maxEntries) {
-      _entries.removeFirst();
+      final key = _entries.removeFirst().key;
+      final task = _tasks[key]!..removeOldest();
+      if (task.isEmpty) _tasks.remove(key);
     }
     _changes.add(null);
   }
 }
+
+/// The retained measurements of one task with lazily calculated statistics.
+class _TaskHistory {
+  _TaskHistory(this._key);
+
+  final String _key;
+  final _entries = Queue<ProfileEntry>();
+  ProfileStatistics? _statistics;
+
+  bool get isEmpty => _entries.isEmpty;
+
+  ProfileEntry get latest => _entries.last;
+
+  ProfileStatistics get statistics =>
+      _statistics ??= _calculateStatistics(_key, _entries);
+
+  void add(ProfileEntry entry) {
+    _entries.add(entry);
+    _statistics = null;
+  }
+
+  void removeOldest() {
+    _entries.removeFirst();
+    _statistics = null;
+  }
+}
+
+String _averageMilliseconds(ProfileStatistics statistics) =>
+    (statistics.total.inMicroseconds / statistics.count / 1000)
+        .toStringAsFixed(3);
 
 String _escapeCsv(String value) {
   if (!value.contains(RegExp('[,"\r\n]'))) return value;
   return '"${value.replaceAll('"', '""')}"';
 }
 
-ProfileStatistics _calculateStatistics(String key, List<ProfileEntry> entries) {
+ProfileStatistics _calculateStatistics(
+    String key, Iterable<ProfileEntry> entries) {
   final durations =
       entries.map((entry) => entry.elapsed.inMicroseconds).toList()..sort();
   final total = durations.fold<int>(0, (sum, duration) => sum + duration);
