@@ -123,7 +123,7 @@ Using `builder` requires version 1.2.2 or later. Earlier versions crash there wi
 
 ```yaml
 dependencies:
-  flutter_profiler: ^1.2.1
+  flutter_profiler: ^2.0.0
 ```
 
 <details>
