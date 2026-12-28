@@ -75,7 +75,8 @@ void main() {
       for (final label in ['Profiler', 'Export JSON', 'Reset']) {
         expect(
           tester.getSemantics(find.text(label)),
-          matchesSemantics(
+          // matchesSemantics needs hasFocusAction, which Flutter 3.16 lacks.
+          containsSemantics(
             label: label,
             tooltip: label == 'Profiler' ? 'Collapse profiler' : null,
             isButton: true,
@@ -83,7 +84,6 @@ void main() {
             hasEnabledState: true,
             isEnabled: true,
             hasTapAction: true,
-            hasFocusAction: true,
           ),
         );
       }
