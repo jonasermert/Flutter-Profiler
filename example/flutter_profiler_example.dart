@@ -11,7 +11,7 @@ void main() {
   runApp(const ProfilerExample());
 }
 
-/// Demonstrates concurrent requests, error recording and the live overlay.
+/// Demonstrates concurrent requests, nested tasks, errors and the live overlay.
 class ProfilerExample extends StatelessWidget {
   const ProfilerExample({super.key});
 
@@ -23,6 +23,15 @@ class ProfilerExample extends StatelessWidget {
       }
       return sum;
     });
+    // Tap "Checkout" in the panel to see its parts and tags.
+    final checkout = FlutterProfiler.begin('Checkout', tags: {'items': '3'});
+    checkout.trace('Validate cart', () {});
+    await checkout.traceFuture(
+      'Pay',
+      () => Future<void>.delayed(const Duration(milliseconds: 40)),
+      tags: {'method': 'card'},
+    );
+    checkout.stop();
     await Future.wait([
       FlutterProfiler.traceFuture('Request', () async {
         await Future<void>.delayed(const Duration(milliseconds: 80));

@@ -6,13 +6,16 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'panel_focus.dart';
+import 'profile_entry.dart';
 import 'profile_statistics.dart';
 import 'profiler.dart';
 import 'profiler_labels.dart';
 import 'profiler_logic.dart';
+import 'task_details.dart';
 
 const _panelColor = Color(0xF2222222);
 const _textColor = Color(0xFFFFFFFF);
+const _slowColor = Color(0xFFFFAB40);
 
 /// The shortest time between two panel updates caused by new measurements.
 const _updateInterval = Duration(milliseconds: 100);
@@ -94,6 +97,12 @@ class _ProfilerOverlayState extends State<ProfilerOverlay> {
   bool _updatePending = false;
   bool _exporting = false;
   String? _feedback;
+
+  /// The task whose latest runs are shown.
+  String? _openTask;
+
+  /// Unchanged rows are reused, so an update rebuilds only what it changes.
+  final _rows = <String, _TaskRow>{};
 
   Profiler get _profiler => widget.profiler ?? FlutterProfiler.instance;
 
@@ -236,19 +245,45 @@ class _ProfilerOverlayState extends State<ProfilerOverlay> {
   Widget _buildTask(ProfileStatistics task) {
     final labels = widget.labels;
     final slow = _profiler.isSlow(task.key);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Text(
-        [
-          '${task.key}: ${_milliseconds(task.average)} (x${task.count})',
-          'p95 ${_milliseconds(task.p95)}',
-          if (_sort == ProfilerSort.total)
-            '${labels.total} ${_milliseconds(task.total)}',
-          '${labels.failures} ${task.failures}',
-          if (slow) labels.slow,
-        ].join(' · '),
-        style: TextStyle(color: slow ? const Color(0xFFFFAB40) : _textColor),
-      ),
+    final open = _openTask == task.key;
+    final text = [
+      '${task.key}: ${formatMilliseconds(task.average)} (x${task.count})',
+      'p95 ${formatMilliseconds(task.p95)}',
+      if (_sort == ProfilerSort.total)
+        '${labels.total} ${formatMilliseconds(task.total)}',
+      '${labels.failures} ${task.failures}',
+      if (slow) labels.slow,
+    ].join(' · ');
+    var row = _rows[task.key];
+    if (row == null ||
+        row.text != text ||
+        row.slow != slow ||
+        row.open != open ||
+        row.tooltip != (open ? labels.hideDetails : labels.showDetails)) {
+      row = _TaskRow(
+        text: text,
+        slow: slow,
+        open: open,
+        tooltip: open ? labels.hideDetails : labels.showDetails,
+        onPressed: () => setState(() => _openTask = open ? null : task.key),
+      );
+      _rows[task.key] = row;
+    }
+    // The key keeps the focus on a task when the order changes.
+    return Column(
+      key: ValueKey(task.key),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        row,
+        if (open)
+          TaskDetails(
+            task: task.key,
+            entries: _profiler.entries,
+            threshold: _profiler.thresholdFor(task.key),
+            slowColor: _slowColor,
+            labels: labels,
+          ),
+      ],
     );
   }
 
@@ -256,6 +291,10 @@ class _ProfilerOverlayState extends State<ProfilerOverlay> {
     final labels = widget.labels;
     // A collapsed panel must not cost anything, so skip the statistics.
     final tasks = _expanded ? _sortedStatistics() : const <ProfileStatistics>[];
+    if (_rows.length > tasks.length) {
+      final keys = {for (final task in tasks) task.key};
+      _rows.removeWhere((key, _) => !keys.contains(key));
+    }
     return DefaultTextStyle(
       style: const TextStyle(
         color: _textColor,
@@ -341,7 +380,10 @@ class _ProfilerOverlayState extends State<ProfilerOverlay> {
             _PanelButton(
               onPressed: () {
                 _profiler.clear();
-                setState(() => _feedback = labels.resetDone);
+                setState(() {
+                  _feedback = labels.resetDone;
+                  _openTask = null;
+                });
               },
               child: Text(labels.reset, textAlign: TextAlign.center),
             ),
@@ -354,8 +396,42 @@ class _ProfilerOverlayState extends State<ProfilerOverlay> {
   }
 }
 
-String _milliseconds(Duration duration) =>
-    '${(duration.inMicroseconds / 1000).toStringAsFixed(3)}ms';
+/// A task that opens and closes its details.
+class _TaskRow extends StatelessWidget {
+  const _TaskRow({
+    required this.text,
+    required this.slow,
+    required this.open,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final String text;
+  final bool slow;
+  final bool open;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => _PanelButton(
+        onPressed: onPressed,
+        tooltip: tooltip,
+        row: true,
+        child: Row(children: [
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(color: slow ? _slowColor : _textColor),
+            ),
+          ),
+          const SizedBox(width: 8),
+          CustomPaint(
+            size: const Size(9, 6),
+            painter: _ChevronPainter(pointsUp: open),
+          ),
+        ]),
+      );
+}
 
 /// A button that works without Material, an Overlay or a Navigator above it.
 class _PanelButton extends StatefulWidget {
@@ -364,6 +440,7 @@ class _PanelButton extends StatefulWidget {
     required this.child,
     this.tooltip,
     this.filled = false,
+    this.row = false,
   });
 
   final VoidCallback? onPressed;
@@ -372,6 +449,9 @@ class _PanelButton extends StatefulWidget {
   /// Describes the action to assistive technology.
   final String? tooltip;
   final bool filled;
+
+  /// Whether this is a full-width list row instead of a round button.
+  final bool row;
 
   @override
   State<_PanelButton> createState() => _PanelButtonState();
@@ -412,10 +492,13 @@ class _PanelButtonState extends State<_PanelButton> {
             onTap: onPressed,
             child: Container(
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: widget.row
+                  ? const EdgeInsets.symmetric(vertical: 4)
+                  : const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
                 color: _hovered ? const Color(0x4DFFFFFF) : base,
-                borderRadius: const BorderRadius.all(Radius.circular(24)),
+                borderRadius:
+                    BorderRadius.all(Radius.circular(widget.row ? 6 : 24)),
                 border: Border.all(
                   color: _focused ? _textColor : const Color(0x00FFFFFF),
                   width: 2,
