@@ -32,6 +32,13 @@ final class ProfilerLabels {
     this.failed = 'Failed',
     this.partOf = 'Part of',
     this.more = 'more',
+    this.running = 'Running',
+    this.show = 'Show',
+    this.showAll = 'All',
+    this.showProblems = 'Slow or failed',
+    this.search = 'Filter by name',
+    this.clearSearch = 'Clear filter',
+    this.noMatches = 'No matching tasks.',
   });
 
   /// Creates German labels.
@@ -63,6 +70,13 @@ final class ProfilerLabels {
           failed: 'Fehlgeschlagen',
           partOf: 'Teil von',
           more: 'weitere',
+          running: 'Läuft',
+          show: 'Anzeige',
+          showAll: 'Alle',
+          showProblems: 'Langsam oder fehlerhaft',
+          search: 'Nach Name filtern',
+          clearSearch: 'Filter löschen',
+          noMatches: 'Keine passenden Aufgaben.',
         );
 
   /// The panel heading.
@@ -86,7 +100,7 @@ final class ProfilerLabels {
   /// Precedes the total duration of a task.
   final String total;
 
-  /// Marks tasks above their threshold.
+  /// Precedes the number of runs above the threshold of a task.
   final String slow;
 
   /// Explains what the values describe.
@@ -143,6 +157,27 @@ final class ProfilerLabels {
   /// Precedes the name of the task that a run is part of.
   final String partOf;
 
-  /// Follows the number of parts that are not shown.
+  /// Follows the number of parts or running tasks that are not shown.
   final String more;
+
+  /// The heading above tasks that have not finished yet.
+  final String running;
+
+  /// Precedes the current choice on the button that limits the tasks.
+  final String show;
+
+  /// Names the choice of all tasks.
+  final String showAll;
+
+  /// Names the choice of tasks with slow or failed runs.
+  final String showProblems;
+
+  /// Describes the field that filters tasks by name.
+  final String search;
+
+  /// Describes the button that empties the filter to assistive technology.
+  final String clearSearch;
+
+  /// Shown when the filters hide all tasks.
+  final String noMatches;
 }

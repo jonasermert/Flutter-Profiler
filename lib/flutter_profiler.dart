@@ -10,3 +10,4 @@ export 'src/profiler.dart';
 export 'src/profiler_labels.dart';
 export 'src/profiler_logic.dart';
 export 'src/profiler_overlay.dart';
+export 'src/running_task.dart';
