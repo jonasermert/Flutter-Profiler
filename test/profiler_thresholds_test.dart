@@ -12,7 +12,10 @@ void main() {
         slowThresholds: const {},
       );
   setUp(reset);
-  tearDown(reset);
+  tearDown(() {
+    FlutterProfiler.clear();
+    reset();
+  });
 
   group('Task thresholds', () {
     test('should override the default threshold only for named tasks', () {
@@ -47,7 +50,7 @@ void main() {
       expect(json['schema_version'], 3);
     });
 
-    test('should reject invalid thresholds before discarding history', () {
+    test('should reject invalid thresholds', () {
       FlutterProfiler.trace('kept', () {});
       expect(
         () => FlutterProfiler.configure(
