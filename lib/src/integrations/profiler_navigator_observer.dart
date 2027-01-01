@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 
-import 'profiler.dart';
-import 'profiler_logic.dart';
+import '../core/profiler.dart';
+import '../core/profiler_logic.dart';
 
 /// Measures how long it takes to open a page.
 ///

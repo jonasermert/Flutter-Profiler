@@ -5,12 +5,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../core/profiler.dart';
+import '../core/profiler_logic.dart';
+import '../models/profile_entry.dart';
+import '../models/profile_statistics.dart';
 import 'panel_focus.dart';
-import 'profile_entry.dart';
-import 'profile_statistics.dart';
-import 'profiler.dart';
 import 'profiler_labels.dart';
-import 'profiler_logic.dart';
 import 'search_field.dart';
 import 'task_details.dart';
 

@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_profiler/flutter_profiler.dart';
-import 'package:flutter_profiler/src/devtools_service.dart';
+import 'package:flutter_profiler/src/integrations/devtools_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

@@ -1,12 +1,12 @@
 import 'package:flutter/foundation.dart' show ComputeCallback;
 
-import 'devtools_service.dart';
-import 'profile_budget.dart';
-import 'profile_change.dart';
-import 'profile_entry.dart';
-import 'profile_statistics.dart';
+import '../integrations/devtools_service.dart';
+import '../models/profile_budget.dart';
+import '../models/profile_change.dart';
+import '../models/profile_entry.dart';
+import '../models/profile_statistics.dart';
+import '../models/running_task.dart';
 import 'profiler.dart';
-import 'running_task.dart';
 
 /// Static access to one [Profiler] shared by the whole app.
 ///

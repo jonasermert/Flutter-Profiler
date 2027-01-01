@@ -6,12 +6,12 @@ import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart';
 
-import 'profile_budget.dart';
-import 'profile_change.dart';
-import 'profile_entry.dart';
-import 'profile_statistics.dart';
+import '../models/profile_budget.dart';
+import '../models/profile_change.dart';
+import '../models/profile_entry.dart';
+import '../models/profile_statistics.dart';
+import '../models/running_task.dart';
 import 'profiler_logic.dart';
-import 'running_task.dart';
 
 /// Receives every completed measurement, for example to forward it to a log.
 ///

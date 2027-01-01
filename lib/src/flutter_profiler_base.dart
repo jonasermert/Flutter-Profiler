@@ -1,3 +1,3 @@
 // Compatibility import for the original implementation.
-export 'profiler.dart';
-export 'profiler_logic.dart';
+export 'core/profiler.dart';
+export 'core/profiler_logic.dart';

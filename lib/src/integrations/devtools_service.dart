@@ -4,7 +4,7 @@ import 'dart:ui' show RootIsolateToken;
 
 import 'package:flutter/foundation.dart';
 
-import 'profiler.dart';
+import '../core/profiler.dart';
 
 /// Offers the history of [profiler] to the DevTools extension of this package.
 ///

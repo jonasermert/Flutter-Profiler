@@ -1,6 +1,6 @@
 # Diagrams as text
 
-These Mermaid sources describe the images in the [README](../../README.md). Update both when the code changes.
+These Mermaid sources describe the images in the [guide](../README.md#architecture). Update both when the code changes.
 
 ## From a task to a result
 

@@ -1,7 +1,7 @@
 import 'dart:developer' as dev;
 
-import 'profile_entry.dart';
-import 'profiler.dart';
+import '../core/profiler.dart';
+import '../models/profile_entry.dart';
 
 /// Creates a sink that writes one line per measurement to a log.
 ///

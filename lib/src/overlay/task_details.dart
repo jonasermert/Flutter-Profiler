@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-import 'profile_entry.dart';
+import '../models/profile_entry.dart';
 import 'profiler_labels.dart';
 
 /// The most recent runs shown for a task.

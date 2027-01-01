@@ -52,8 +52,8 @@ flutter test
 ```
 
 - Add a test for every fix and every new feature.
-- Describe visible changes in `CHANGELOG.md` and `README.md`.
-- If you change the classes or the measuring process, update the [diagrams](doc/diagrams/README.md).
+- Describe visible changes in `CHANGELOG.md` and the [guide](docs/README.md). Update `README.md` if the quick start changes.
+- If you change the classes or the measuring process, update the [diagrams](docs/diagrams/README.md).
 - Start commit messages with a type such as `fix:`, `feat:` or `docs:`.
 
 Your contribution is published under the [MIT license](LICENSE).
