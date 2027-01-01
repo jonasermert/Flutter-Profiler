@@ -100,6 +100,7 @@ class Profiler {
     return profiler;
   }
 
+  final _clock = Stopwatch()..start();
   final _manual = <String, ProfileMeasurement>{};
   final _active = <ProfileMeasurement>{};
   final _history = LinkedList<_Retained>();
@@ -145,16 +146,20 @@ class Profiler {
   int get activeCount => _active.length;
 
   /// A snapshot of the measurements awaiting completion, longest first.
-  List<RunningTask> get running => List.unmodifiable([
-        for (final measurement in _active)
-          RunningTask(
-            key: measurement.key,
-            elapsed: measurement._watch.elapsed,
-            id: measurement._id!,
-            parentId: measurement._parentId,
-            tags: Map.unmodifiable(measurement._tags),
-          ),
-      ]);
+  List<RunningTask> get running {
+    // Sample once so building the list cannot inflate later tasks' durations.
+    final now = _clock.elapsed;
+    return List.unmodifiable([
+      for (final measurement in _active)
+        RunningTask(
+          key: measurement.key,
+          elapsed: now - measurement._startedAt,
+          id: measurement._id!,
+          parentId: measurement._parentId,
+          tags: Map.unmodifiable(measurement._tags),
+        ),
+    ]);
+  }
 
   /// Changes settings and keeps the history and running measurements.
   ///
@@ -558,11 +563,11 @@ class Profiler {
     }
   }
 
-  void _complete(ProfileMeasurement measurement, bool failed) {
+  void _complete(ProfileMeasurement measurement, bool failed, Duration end) {
     if (!_active.remove(measurement)) return;
     final entry = ProfileEntry(
       key: measurement.key,
-      elapsed: measurement._watch.elapsed,
+      elapsed: end - measurement._startedAt,
       timestamp: DateTime.now().toUtc(),
       failed: failed,
       id: measurement._id!,
@@ -694,7 +699,7 @@ final class ProfileMeasurement {
     if (_id != null) {
       _timeline = dev.TimelineTask(parent: parent?._timeline)
         ..start(key, arguments: _tags.isEmpty ? null : {..._tags});
-      _watch.start();
+      _startedAt = _profiler._clock.elapsed;
     }
   }
 
@@ -707,7 +712,7 @@ final class ProfileMeasurement {
   final int? _id;
   final int? _parentId;
   final Map<String, String> _tags;
-  final Stopwatch _watch = Stopwatch();
+  late final Duration _startedAt;
   dev.TimelineTask? _timeline;
   bool _finished = false;
 
@@ -754,13 +759,13 @@ final class ProfileMeasurement {
   void stop({bool failed = false, Map<String, String> tags = const {}}) {
     if (_finished) return;
     if (_id != null) _tags.addAll(tags);
+    final end = _profiler._clock.elapsed;
     _cancel(tags);
-    _profiler._complete(this, failed);
+    _profiler._complete(this, failed, end);
   }
 
   void _cancel([Map<String, String> tags = const {}]) {
     _finished = true;
-    _watch.stop();
     _timeline?.finish(arguments: tags.isEmpty ? null : {...tags});
     _timeline = null;
   }

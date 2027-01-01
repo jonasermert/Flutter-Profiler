@@ -98,6 +98,29 @@ void main() {
   });
 
   group('running', () {
+    test('should sample all active tasks at the same instant', () {
+      final outer = profiler.begin('outer');
+      final inner = outer.begin('inner');
+      final peer = profiler.begin('peer');
+
+      final before = profiler.running;
+      final after = profiler.running;
+      expect(before.map((task) => task.key), ['outer', 'inner', 'peer']);
+      final advance = after.first.elapsed - before.first.elapsed;
+      expect(advance, greaterThanOrEqualTo(Duration.zero));
+      for (var i = 1; i < before.length; i++) {
+        expect(after[i].elapsed - before[i].elapsed, advance);
+      }
+
+      peer.stop();
+      inner.stop();
+      outer.stop();
+      for (final task in after) {
+        final entry = profiler.entries.singleWhere((e) => e.id == task.id);
+        expect(entry.elapsed, greaterThanOrEqualTo(task.elapsed));
+      }
+    });
+
     test('should list unfinished measurements by start', () {
       final outer = profiler.begin('outer', tags: {'a': '1'});
       final inner = outer.begin('inner');

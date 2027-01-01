@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Sample all running tasks at the same instant so a nested task cannot appear to have run longer than its parent.
+
 ## 3.0.0
 
 - Add an extension for Dart DevTools: a timeline with nested and overlapping tasks, statistics, details of every run, filters, pause and export. It works without additional code for everything recorded with `FlutterProfiler`.
